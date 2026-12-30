@@ -449,7 +449,7 @@
   const BLOOD_DYE = [0.30, 0.002, 0.025], SNOW_DYE = [0.92, 0.94, 1.0]
   const lerp3 = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]
   let snowMix = 0
-  let snowTarget = localStorage.getItem('rt-snow') === '1' ? 1 : 0
+  let snowTarget = 0 // snow theme removed
   let fadeBoost = 0
   const dyeCol = () => lerp3(BLOOD_DYE, SNOW_DYE, snowMix)
   const splatVel = (x, y, vx, vy, radius = 0.0022) =>
@@ -701,16 +701,7 @@
   }
   addEventListener('resize', onResize)
   addEventListener('load', () => setTimeout(onResize, 300))
-  const themeBtn = document.getElementById('theme-toggle')
-  if (themeBtn) {
-    themeBtn.classList.toggle('is-snow', snowTarget === 1)
-    themeBtn.addEventListener('click', () => {
-      snowTarget = snowTarget ? 0 : 1
-      localStorage.setItem('rt-snow', String(snowTarget))
-      themeBtn.classList.toggle('is-snow', snowTarget === 1)
-      fadeBoost = 1 // wash old color out while new theme falls in
-    })
-  }
+
 
   // debug hook: readPixels the dye/velocity fields from devtools
   window.__liquid = {
