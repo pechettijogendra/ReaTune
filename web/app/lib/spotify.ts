@@ -96,3 +96,59 @@ export async function fetchItunesArtwork(url: string): Promise<string | null> {
     return null
   }
 }
+
+export interface SpotifyEmbedTrack {
+  uri: string
+  title: string
+  artist: string
+  durationMs?: number
+  previewUrl?: string
+}
+
+export interface SpotifyEmbedResult {
+  name: string
+  type: string
+  tracks: SpotifyEmbedTrack[]
+}
+
+/**
+ * Fetch a Spotify track/album/playlist via the public embed page
+ * (proxied through the dev server — Spotify has no CORS).
+ * Returns track names, artists, durations and 30s preview URLs.
+ */
+export async function fetchSpotifyEmbed(
+  type: 'track' | 'album' | 'playlist',
+  id: string,
+): Promise<SpotifyEmbedResult | null> {
+  try {
+    const res = await fetch(`/spotify-embed/embed/${type}/${id}`)
+    if (!res.ok) return null
+    const html = await res.text()
+    const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/)
+    if (!m) return null
+    // script JSON may contain HTML entities — decode via textarea
+    const ta = document.createElement('textarea')
+    ta.innerHTML = m[1]
+    const data = JSON.parse(ta.value)
+    const entity = data?.props?.pageProps?.state?.data?.entity
+    if (!entity?.trackList) return null
+    const tracks: SpotifyEmbedTrack[] = entity.trackList
+      .filter((t: any) => t?.entityType === 'track' || t?.title)
+      .map((t: any) => ({
+        uri: t.uri ?? '',
+        title: t.title ?? '',
+        artist: (t.subtitle ?? '').replace(/ /g, ', '),
+        durationMs: t.duration,
+        previewUrl: t.audioPreview?.url,
+      }))
+      .filter((t: SpotifyEmbedTrack) => t.title)
+    return {
+      name: entity.name ?? entity.title ?? 'Spotify',
+      type: entity.type ?? type,
+      tracks,
+    }
+  } catch (e) {
+    console.error('Spotify embed fetch failed', e)
+    return null
+  }
+}

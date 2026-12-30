@@ -8,8 +8,10 @@ export interface Track {
   title: string
   /** Path relative to the scanned root. */
   relPath: string
-  /** Browser file handle for reading bytes. */
-  handle: FileSystemFileHandle
+  /** Browser file handle for reading bytes (local files). */
+  handle?: FileSystemFileHandle
+  /** Remote audio URL (e.g. iTunes preview) for stream tracks. */
+  url?: string
   /** Embedded/folder artwork as object URL, if found. */
   artUrl?: string
   /** Dominant album color as #rrggbb, if art exists. */

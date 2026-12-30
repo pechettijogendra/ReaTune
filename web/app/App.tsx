@@ -5,7 +5,7 @@ import { NowPlaying } from '@/components/NowPlaying'
 import { LiquidWidget } from '@/components/LiquidWidget'
 import { engine } from '@/lib/engine'
 import { scanDirectory, loadRootHandle, saveRootHandle } from '@/lib/library'
-import { parseSpotifyUrl, searchItunes, fetchItunesArtwork, parseLocalTrackMetadata } from '@/lib/spotify'
+import { parseSpotifyUrl, searchItunes, fetchItunesArtwork, parseLocalTrackMetadata, fetchSpotifyEmbed } from '@/lib/spotify'
 import { dominantColor } from '@/lib/art'
 import type { Track } from '@/lib/types'
 import type { FileSystemDirectoryHandle } from '@/lib/fs-types'
@@ -197,12 +197,48 @@ export default function App() {
       return
     }
 
-    // For now, we just extract metadata from the URL and add as a placeholder
-    // Real implementation would fetch from Spotify API (requires auth)
-    setStatus('Spotify integration: paste a Spotify track URL to get metadata')
     setShowSpotifyInput(false)
     setSpotifyUrl('')
-  }, [spotifyUrl])
+    setStatus('Fetching Spotify…')
+    const emb = await fetchSpotifyEmbed(parsed.type, parsed.id)
+    if (!emb || !emb.tracks.length) {
+      setStatus('Could not read that Spotify link')
+      return
+    }
+    // build library tracks: iTunes artwork + 30s preview audio
+    const made: Track[] = []
+    const existing = new Set(tracks.map(t => t.id))
+    let added = 0
+    const limit = Math.min(emb.tracks.length, 100)
+    for (const st of emb.tracks.slice(0, limit)) {
+      const id = `sp-${st.uri.split(':').pop() ?? st.title}`
+      if (existing.has(id)) continue
+      const itunes = await searchItunes(st.artist, st.title)
+      const t: Track = {
+        id,
+        title: st.title,
+        relPath: `Spotify / ${emb.name}`,
+        url: itunes?.previewUrl ?? st.previewUrl,
+        duration: st.durationMs ? st.durationMs / 1000 : itunes ? itunes.trackTimeMillis / 1000 : undefined,
+      }
+      if (itunes) {
+        const art = await fetchItunesArtwork(itunes.artworkUrl600)
+        if (art) {
+          t.artUrl = art
+          t.color = await dominantColor(art)
+        }
+      }
+      made.push(t)
+      added++
+      if (added % 10 === 0) setStatus(`Importing… ${added}/${limit}`)
+    }
+    if (made.length) {
+      setTracks(ts => [...ts, ...made])
+      setStatus(`Added ${made.length} tracks from "${emb.name}"`)
+    } else {
+      setStatus('All tracks already in library')
+    }
+  }, [spotifyUrl, tracks])
 
   return (
     <div className="app">

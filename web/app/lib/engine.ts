@@ -64,8 +64,9 @@ class Engine {
   async decode(t: Track): Promise<AudioBuffer> {
     if (t.buffer) return t.buffer
     const ctx = this.ensureCtx()
-    const file = await t.handle.getFile()
-    const buf = await file.arrayBuffer()
+    const buf = t.url
+      ? await (await fetch(t.url)).arrayBuffer()
+      : await (await t.handle!.getFile()).arrayBuffer()
     const audio = await ctx.decodeAudioData(buf)
     t.buffer = audio
     t.duration = audio.duration
