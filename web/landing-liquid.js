@@ -214,15 +214,15 @@
         float spec = pow(max(dot(n, halfDir), 0.0), 56.0);
 
         // oxblood ramp: thin film = hot crimson rim, thick body = near-black blood
-        vec3 thin = vec3(0.70, 0.04, 0.08);
+        vec3 thin = vec3(0.48, 0.02, 0.05);
         vec3 deep = vec3(0.04, 0.001, 0.01);
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
         col *= 0.7 + 1.15 * diff;
         col += vec3(0.6, 0.04, 0.10) * pow(diff, 2.0) * 0.7;   // broad wet sheen
-        col += vec3(1.0) * spec * 3.0;              // tight specular
+        col += vec3(1.0) * spec * 2.2;              // tight specular
 
         // fresnel-ish edge glow
-        float edge = smoothstep(0.22, 0.0, dens) * 0.35;
+        float edge = smoothstep(0.22, 0.0, dens) * 0.15;
         col += vec3(0.9, 0.03, 0.08) * edge;
 
         // rim glow removed — real flow deflection replaces it
@@ -612,10 +612,10 @@
         e.acc -= 1
         // random falling: rivulets wander, wall streams stay pinned to edges
         // linear fall: rivulets stay in their lanes
-        const jx = e.x + (Math.random() - 0.5) * 0.006
+        const jx = e.edge ? e.x + (Math.random() - 0.5) * 0.005 : Math.random() * 0.94 + 0.03
         const bead = Math.random() < 0.14
         splatVel(jx, 1.04, 0, e.fall * (bead ? 1.45 : 1), e.edge ? 0.0032 : (bead ? 0.0045 : 0.003))
-        splatDye(jx, 1.04, ((e.edge ? 0.8 : 1.0) + Math.random() * 0.6) * (bead ? 1.7 : 1), e.edge ? 0.006 : (bead ? 0.008 : 0.0065))
+        splatDye(jx, 1.04, ((e.edge ? 0.8 : 1.0) + Math.random() * 0.6) * (bead ? 1.7 : 1), (e.edge ? 0.006 : 0.0045) * (0.6 + Math.random() * 0.9) * (bead ? 1.5 : 1))
       }
     }
 
