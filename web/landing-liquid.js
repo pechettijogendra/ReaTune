@@ -454,7 +454,7 @@
   const BLOOD_DYE = [0.30, 0.002, 0.025], SNOW_DYE = [0.92, 0.94, 1.0]
   const lerp3 = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]
   let snowMix = 0
-  let snowTarget = 0 // snow theme removed
+  let snowTarget = localStorage.getItem('rt-snow') === '1' ? 1 : 0
   let fadeBoost = 0
   const dyeCol = () => lerp3(BLOOD_DYE, SNOW_DYE, snowMix)
   const splatVel = (x, y, vx, vy, radius = 0.0022) =>
@@ -643,6 +643,62 @@
     blit(null)
   }
 
+  // ================= snowflake sprite layer (snow mode only) =================
+  const flakeCv = document.createElement('canvas')
+  flakeCv.id = 'flake-canvas'
+  flakeCv.style.cssText = 'position:absolute;top:0;left:0;width:100%;pointer-events:none;z-index:2;display:block'
+  document.body.appendChild(flakeCv)
+  const fctx = flakeCv.getContext('2d')
+  const sizeFlakes = () => {
+    flakeCv.width = cv.clientWidth || innerWidth
+    flakeCv.height = cv.clientHeight || innerHeight
+  }
+  // crystal sprite: 6 arms with side branches
+  const flakeSprite = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64
+    const x = c.getContext('2d'); x.translate(32, 32)
+    x.strokeStyle = 'rgba(255,255,255,0.95)'; x.lineWidth = 1.5; x.lineCap = 'round'
+    for (let a = 0; a < 6; a++) {
+      x.save(); x.rotate(a * Math.PI / 3)
+      x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -24)
+      x.moveTo(0, -15); x.lineTo(4.5, -20); x.moveTo(0, -15); x.lineTo(-4.5, -20)
+      x.moveTo(0, -8); x.lineTo(3, -12); x.moveTo(0, -8); x.lineTo(-3, -12)
+      x.stroke(); x.restore()
+    }
+    return c
+  })()
+  const flakes = []
+  const seedFlakes = () => {
+    flakes.length = 0
+    const W = flakeCv.width, H = flakeCv.height
+    const n = Math.max(60, Math.round(W / 12))
+    for (let i = 0; i < n; i++) flakes.push({
+      x: Math.random() * W, y: Math.random() * H,
+      r: 2.5 + Math.random() * 4, vy: 0.4 + Math.random() * 0.9,
+      ph: Math.random() * 6.28, rot: Math.random() * 6.28, rv: (Math.random() - 0.5) * 0.02,
+    })
+  }
+  const drawFlakes = (now, dt, sm) => {
+    const w = flakeCv.width, h = flakeCv.height
+    fctx.clearRect(0, 0, w, h)
+    if (sm < 0.02) return
+    fctx.globalAlpha = sm
+    for (const f of flakes) {
+      f.y += f.vy * dt * 60
+      f.x += Math.sin(now / 1300 + f.ph) * 0.35 * dt * 60
+      f.rot += f.rv * dt * 60
+      if (f.y > h + 10) { f.y = -10; f.x = Math.random() * w }
+      if (f.x < -10) f.x = w + 10; else if (f.x > w + 10) f.x = -10
+      fctx.save()
+      fctx.translate(f.x, f.y); fctx.rotate(f.rot)
+      const sz = f.r * 2.4
+      fctx.drawImage(flakeSprite, -sz / 2, -sz / 2, sz, sz)
+      fctx.restore()
+    }
+    fctx.globalAlpha = 1
+  }
+  sizeFlakes(); seedFlakes()
+
   // ================= main loop =================
   let last = performance.now()
   let raf = 0
@@ -658,7 +714,7 @@
 
     // pour emitters: oxblood dye + downward velocity, denser near hero
     for (const e of emitters) {
-      e.acc += e.rate * (1 + snowMix * 0.9) * dt * 60
+      e.acc += e.rate * (1 - snowMix * 0.85) * dt * 60 // blood recedes in snow mode
       while (e.acc >= 1) {
         e.acc -= 1
         // random falling: rivulets wander, wall streams stay pinned to edges
@@ -673,7 +729,7 @@
 
     // snow crystals: flutter down slowly, white dye
     for (const e of snowEmitters) {
-      e.acc += e.rate * dt * 60
+      e.acc += e.rate * snowMix * dt * 60 // snow only falls in snow mode
       while (e.acc >= 1) {
         e.acc -= 1
         const jx = Math.min(0.98, Math.max(0.02, e.x + Math.sin(now / 900 + e.ph) * 0.012 + (Math.random() - 0.5) * 0.02))
@@ -712,6 +768,7 @@
     }
 
     window.__t = now / 1000
+    drawFlakes(now, dt, snowMix)
     step(dt * 1.5) // slightly slowed time = heavier, more viscous feel
     render(now)
     } catch (err) {
@@ -731,10 +788,27 @@
       aux = build()
       buildEmitters()
       updateMask()
+      sizeFlakes(); seedFlakes()
     }, 250)
   }
   addEventListener('resize', onResize)
-  addEventListener('load', () => setTimeout(onResize, 300))
+  addEventListener('load', () => setTimeout(onResize, 300))
+  // blood <-> snow theme toggle
+  document.documentElement.classList.toggle('snow-mode', snowTarget === 1)
+  const themeBtn = document.getElementById('theme-toggle')
+  if (themeBtn) {
+    const applyTheme = t => {
+      document.documentElement.classList.toggle('snow-mode', t === 1)
+      themeBtn.classList.toggle('is-snow', t === 1)
+    }
+    applyTheme(snowTarget)
+    themeBtn.addEventListener('click', () => {
+      snowTarget = snowTarget ? 0 : 1
+      localStorage.setItem('rt-snow', String(snowTarget))
+      applyTheme(snowTarget)
+      fadeBoost = 1 // wash old theme out while new one falls in
+    })
+  }
 
 
   // debug hook: readPixels the dye/velocity fields from devtools
