@@ -119,7 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Smooth parallax on abstract shapes
   const hero = document.querySelector('.hero')
-  const shapes = document.querySelectorAll('.abstract-shape, .abstract-sheen, .float-dot, .float-ring')
+  const shapes = document.querySelectorAll('.abstract-shape, .abstract-sheen, .float-ring')
   if (hero && shapes.length) {
     hero.addEventListener('mousemove', (e) => {
       const r = hero.getBoundingClientRect()
