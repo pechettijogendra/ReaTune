@@ -199,7 +199,7 @@
         // wet rim around cards/buttons/hero — liquid clinging to glass edges
         col += vec3(1.0, 0.38, 0.5) * rim * rim * 0.7;
 
-        float alpha = max(smoothstep(0.002, 0.12, dens) * 0.95, rim * rim * 0.4);
+        float alpha = max(smoothstep(0.001, 0.08, dens) * 0.95, rim * rim * 0.4);
         frag = vec4(col, alpha);
       }`,
   }
@@ -503,7 +503,7 @@
     gl.uniform1f(advP.u.dissipation, 0.3)
     gl.uniform1i(advP.u.uMask, maskUnit)
     gl.uniform1f(advP.u.uDamp, 0.92)
-    gl.uniform1f(advP.u.uFall, 0)
+    gl.uniform1f(advP.u.uFall, 1.4)
     gl.uniform1i(advP.u.uVelocity, V3.attach(0))
     gl.uniform1i(advP.u.uSource, V3.attach(1))
     blit(vel[1 - vi])
@@ -514,9 +514,9 @@
     const Dc = dyeCur()
     gl.uniform2fv(advP.u.texelSize, V4.texel)
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
-    gl.uniform1f(advP.u.dissipation, 0.022) // slow fade — glossy trails linger
+    gl.uniform1f(advP.u.dissipation, 0.008) // slow fade — glossy trails linger
     gl.uniform1f(advP.u.uDamp, 0.15)
-    gl.uniform1f(advP.u.uFall, 0.22)
+    gl.uniform1f(advP.u.uFall, 1.8)
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
     gl.uniform1i(advP.u.uSource, Dc.attach(1))
     blit(dye[1 - di])
@@ -552,9 +552,9 @@
       while (e.acc >= 1) {
         e.acc -= 1
         const jx = e.x + (Math.random() - 0.5) * 0.014
-        const fall = -420 - Math.random() * 240
+        const fall = -800 - Math.random() * 400
         splatVel(jx, 1.04, 0, fall, 0.0035)
-        splatDye(jx, 1.04, 1.1 + Math.random() * 0.7, 0.0065)
+        splatDye(jx, 1.04, 1.5 + Math.random() * 0.9, 0.008)
       }
     }
 
