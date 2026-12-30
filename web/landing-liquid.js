@@ -1,217 +1,499 @@
 /* ReaTune — glossy crimson liquid pour.
-   Canvas 2D metaballs: viscous droplets fall, stretch, merge visually,
-   carry specular highlights. Reacts to pointer; swells near hero text
-   and feature cards (proximity = attraction + local thickening). */
+   Real WebGL2 stable-fluids sim: ping-pong velocity/pressure/dye FBOs,
+   vorticity confinement, Jacobi pressure solve, semi-Lagrangian advection.
+   Continuous pour emitters up top, drag-to-stir, glossy crimson shading
+   with specular derived from the dye gradient.
+   Falls back to a static crimson wash if WebGL2/floats are unavailable. */
 (() => {
   const cv = document.getElementById('liquid-canvas')
   if (!cv) return
-  const ctx = cv.getContext('2d')
-  if (!ctx) return
 
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const gl = cv.getContext('webgl2', {
+    alpha: true,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    powerPreference: 'high-performance',
+  })
 
-  // interaction targets: hero headline + feature cards
-  const targets = () => [
-    ...document.querySelectorAll('.hero-title, .hero-sub, .btn-primary, .feature-card'),
-  ]
-
-  let W = 0, H = 0, dpr = 1
-  const resize = () => {
-    dpr = Math.min(devicePixelRatio || 1, 2)
-    W = innerWidth; H = innerHeight
-    cv.width = W * dpr; cv.height = H * dpr
-    cv.style.width = W + 'px'; cv.style.height = H + 'px'
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  }
-  resize()
-  addEventListener('resize', resize)
-
-  // ---------- droplet field ----------
-  // Each drop: x, y, vx, vy, r, stretch, seed (for wobble), life
-  const drops = []
-  const MAX = 90
-  const pointer = { x: -9999, y: -9999, px: -9999, py: -9999, active: false }
-
-  const spawn = (x, y, big) => {
-    if (drops.length >= MAX) drops.shift()
-    drops.push({
-      x, y,
-      vx: (Math.random() - 0.5) * 0.4,
-      vy: big ? 0.6 + Math.random() * 0.8 : 0.3 + Math.random() * 0.6,
-      r: big ? 10 + Math.random() * 18 : 4 + Math.random() * 9,
-      stretch: 1,
-      seed: Math.random() * 1000,
-      wob: Math.random() * Math.PI * 2,
-      life: 1,
-    })
+  if (!gl || !gl.getExtension('EXT_color_buffer_float')) {
+    cv.style.background =
+      'radial-gradient(ellipse 90% 70% at 50% 0%, rgba(224,17,47,0.16), transparent 60%)'
+    return
   }
 
-  // stream emitters across the top — denser near hero text
+  // ================= shaders =================
+  const VS = `#version 300 es
+    layout(location=0) in vec2 aPos;
+    out vec2 vUv;
+    void main(){ vUv = aPos*0.5+0.5; gl_Position = vec4(aPos,0.,1.); }`
+
+  const FS = {
+    splat: `#version 300 es
+      precision highp float; precision highp sampler2D;
+      uniform sampler2D uTarget; uniform float aspect; uniform vec3 color;
+      uniform vec2 point; uniform float radius;
+      in vec2 vUv; out vec4 frag;
+      void main(){
+        vec2 p = vUv - point.xy;
+        p.x *= aspect;
+        vec3 splat = exp(-dot(p,p)/radius) * color;
+        vec3 base = texture(uTarget, vUv).xyz;
+        frag = vec4(base + splat, 1.0);
+      }`,
+    advection: `#version 300 es
+      precision highp float; precision highp sampler2D;
+      uniform sampler2D uVelocity, uSource; uniform vec2 texelSize;
+      uniform vec2 dyeTexelSize; uniform float dt; uniform float dissipation;
+      in vec2 vUv; out vec4 frag;
+      vec4 bilerp(sampler2D sam, vec2 uv, vec2 tsize){
+        vec2 st = uv/tsize - 0.5;
+        vec2 iuv = floor(st), fuv = fract(st);
+        vec4 a = texture(sam, (iuv + vec2(0.5,0.5))*tsize);
+        vec4 b = texture(sam, (iuv + vec2(1.5,0.5))*tsize);
+        vec4 c = texture(sam, (iuv + vec2(0.5,1.5))*tsize);
+        vec4 d = texture(sam, (iuv + vec2(1.5,1.5))*tsize);
+        return mix(mix(a,b,fuv.x), mix(c,d,fuv.x), fuv.y);
+      }
+      void main(){
+        vec2 coord = vUv - dt * bilerp(uVelocity, vUv, texelSize).xy * texelSize;
+        vec4 result = bilerp(uSource, coord, dyeTexelSize);
+        float decay = 1.0 + dissipation * dt;
+        frag = result / decay;
+      }`,
+    divergence: `#version 300 es
+      precision highp float; precision highp sampler2D;
+      uniform sampler2D uVelocity; uniform vec2 texelSize;
+      in vec2 vUv; out vec4 frag;
+      void main(){
+        float L = texture(uVelocity, vUv - vec2(texelSize.x,0)).x;
+        float R = texture(uVelocity, vUv + vec2(texelSize.x,0)).x;
+        float T = texture(uVelocity, vUv + vec2(0,texelSize.y)).y;
+        float B = texture(uVelocity, vUv - vec2(0,texelSize.y)).y;
+        vec2 C = texture(uVelocity, vUv).xy;
+        if (vUv.x - texelSize.x < 0.0) { L = -C.x; }
+        if (vUv.x + texelSize.x > 1.0) { R = -C.x; }
+        if (vUv.y - texelSize.y < 0.0) { B = -C.y; }
+        if (vUv.y + texelSize.y > 1.0) { T = -C.y; }
+        float div = 0.5 * (R - L + T - B);
+        frag = vec4(div, 0.0, 0.0, 1.0);
+      }`,
+    curl: `#version 300 es
+      precision highp float; precision highp sampler2D;
+      uniform sampler2D uVelocity; uniform vec2 texelSize;
+      in vec2 vUv; out vec4 frag;
+      void main(){
+        float L = texture(uVelocity, vUv - vec2(texelSize.x,0)).y;
+        float R = texture(uVelocity, vUv + vec2(texelSize.x,0)).y;
+        float T = texture(uVelocity, vUv + vec2(0,texelSize.y)).x;
+        float B = texture(uVelocity, vUv - vec2(0,texelSize.y)).x;
+        frag = vec4(0.5 * (R - L - T + B), 0.0, 0.0, 1.0);
+      }`,
+    vorticity: `#version 300 es
+      precision highp float; precision highp sampler2D;
+      uniform sampler2D uVelocity, uCurl; uniform vec2 texelSize;
+      uniform float curl; uniform float dt;
+      in vec2 vUv; out vec4 frag;
+      void main(){
+        float L = texture(uCurl, vUv - vec2(texelSize.x,0)).x;
+        float R = texture(uCurl, vUv + vec2(texelSize.x,0)).x;
+        float T = texture(uCurl, vUv + vec2(0,texelSize.y)).x;
+        float B = texture(uCurl, vUv - vec2(0,texelSize.y)).x;
+        float C = texture(uCurl, vUv).x;
+        vec2 force = 0.5 * vec2(abs(T) - abs(B), abs(R) - abs(L));
+        force /= length(force) + 0.0001;
+        force *= curl * C;
+        force.y *= -1.0;
+        vec2 vel = texture(uVelocity, vUv).xy;
+        frag = vec4(vel + force * dt, 0.0, 1.0);
+      }`,
+    pressure: `#version 300 es
+      precision highp float; precision highp sampler2D;
+      uniform sampler2D uPressure, uDivergence; uniform vec2 texelSize;
+      in vec2 vUv; out vec4 frag;
+      void main(){
+        float L = texture(uPressure, vUv - vec2(texelSize.x,0)).x;
+        float R = texture(uPressure, vUv + vec2(texelSize.x,0)).x;
+        float T = texture(uPressure, vUv + vec2(0,texelSize.y)).x;
+        float B = texture(uPressure, vUv - vec2(0,texelSize.y)).x;
+        float divergence = texture(uDivergence, vUv).x;
+        frag = vec4((L + R + B + T - divergence) * 0.25, 0.0, 0.0, 1.0);
+      }`,
+    gradientSubtract: `#version 300 es
+      precision highp float; precision highp sampler2D;
+      uniform sampler2D uPressure, uVelocity; uniform vec2 texelSize;
+      in vec2 vUv; out vec4 frag;
+      void main(){
+        float L = texture(uPressure, vUv - vec2(texelSize.x,0)).x;
+        float R = texture(uPressure, vUv + vec2(texelSize.x,0)).x;
+        float T = texture(uPressure, vUv + vec2(0,texelSize.y)).x;
+        float B = texture(uPressure, vUv - vec2(0,texelSize.y)).x;
+        vec2 velocity = texture(uVelocity, vUv).xy;
+        velocity.xy -= vec2(R - L, T - B);
+        frag = vec4(velocity, 0.0, 1.0);
+      }`,
+    display: `#version 300 es
+      precision highp float; precision highp sampler2D;
+      uniform sampler2D uDye;
+      uniform vec2 uTexel;
+      in vec2 vUv; out vec4 frag;
+      void main(){
+        vec3 dye = texture(uDye, vUv).rgb;
+        float dens = clamp(dye.r * 1.4 + dye.g * 0.4, 0.0, 1.0);
+        if (dens < 0.004) { frag = vec4(0.0); return; }
+
+        // glossy shading: fake surface normal from dye gradient -> specular
+        float lx = texture(uDye, vUv - vec2(uTexel.x, 0.0)).r;
+        float rx = texture(uDye, vUv + vec2(uTexel.x, 0.0)).r;
+        float by = texture(uDye, vUv - vec2(0.0, uTexel.y)).r;
+        float ty = texture(uDye, vUv + vec2(0.0, uTexel.y)).r;
+        vec2 grad = vec2(rx - lx, ty - by);
+        vec3 n = normalize(vec3(-grad * 8.0, 1.0));
+        vec3 lightDir = normalize(vec3(-0.35, 0.85, 0.55));
+        float diff = max(dot(n, lightDir), 0.0);
+        vec3 halfDir = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+        float spec = pow(max(dot(n, halfDir), 0.0), 48.0);
+
+        // crimson ramp: thin film = bright rim, thick body = deep blood
+        vec3 thin = vec3(1.0, 0.34, 0.48);
+        vec3 deep = vec3(0.10, 0.004, 0.025);
+        vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
+        col *= 0.5 + 0.9 * diff;
+        col += vec3(1.0, 0.72, 0.78) * spec * 1.6;
+
+        // fresnel-ish edge glow
+        float edge = smoothstep(0.22, 0.0, dens) * 0.55;
+        col += vec3(0.95, 0.18, 0.32) * edge;
+
+        float alpha = smoothstep(0.004, 0.3, dens) * 0.95;
+        frag = vec4(col, alpha);
+      }`,
+  }
+
+  const compile = (type, src) => {
+    const s = gl.createShader(type)
+    gl.shaderSource(s, src)
+    gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error('liquid shader:', gl.getShaderInfoLog(s))
+      return null
+    }
+    return s
+  }
+  const program = (fragSrc) => {
+    const vs = compile(gl.VERTEX_SHADER, VS)
+    const fs = compile(gl.FRAGMENT_SHADER, fragSrc)
+    if (!vs || !fs) return null
+    const p = gl.createProgram()
+    gl.attachShader(p, vs); gl.attachShader(p, fs)
+    gl.linkProgram(p)
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error('liquid link:', gl.getProgramInfoLog(p))
+      return null
+    }
+    const u = {}
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS)
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveUniform(p, i)
+      u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name)
+    }
+    return { p, u }
+  }
+
+  const splatP = program(FS.splat)
+  const advP = program(FS.advection)
+  const divP = program(FS.divergence)
+  const curlP = program(FS.curl)
+  const vortP = program(FS.vorticity)
+  const presP = program(FS.pressure)
+  const gradP = program(FS.gradientSubtract)
+  const dispP = program(FS.display)
+  if (!splatP || !advP || !divP || !curlP || !vortP || !presP || !gradP || !dispP) return
+
+  // fullscreen triangle
+  const buf = gl.createBuffer()
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+
+  // ================= framebuffers =================
+  const fbo = (w, h, ifmt, fmt, type, filter) => {
+    const tex = gl.createTexture()
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, null)
+    const fb = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    gl.viewport(0, 0, w, h)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    return {
+      tex, fb, w, h, texel: [1 / w, 1 / h],
+      attach(id) {
+        gl.activeTexture(gl.TEXTURE0 + id)
+        gl.bindTexture(gl.TEXTURE_2D, tex)
+        return id
+      },
+    }
+  }
+
+  const RGBA16F = gl.RGBA16F, F16 = gl.HALF_FLOAT, LIN = gl.LINEAR
+  const R16F = gl.R16F, RED = gl.RED, NEAR = gl.NEAREST
+
+  // ================= sim state (ping-pong pairs) =================
+  const SIM = 160
+  let simW, simH, dyeW, dyeH
+  let vel = [], dye = [], pres = []
+  let vi = 0, di = 0, pi = 0 // index of current (read/front) buffer
+
+  const build = () => {
+    const dpr = Math.min(devicePixelRatio || 1, 1.5)
+    const W = cv.clientWidth || innerWidth
+    const H = cv.clientHeight || innerHeight
+    cv.width = Math.max(2, W * dpr | 0)
+    cv.height = Math.max(2, H * dpr | 0)
+    const aspect = W / H
+    simH = SIM
+    simW = Math.max(2, Math.round(SIM * aspect))
+    dyeW = simW * 2
+    dyeH = simH * 2
+
+    vel = [fbo(simW, simH, RGBA16F, gl.RGBA, F16, LIN), fbo(simW, simH, RGBA16F, gl.RGBA, F16, LIN)]
+    dye = [fbo(dyeW, dyeH, RGBA16F, gl.RGBA, F16, LIN), fbo(dyeW, dyeH, RGBA16F, gl.RGBA, F16, LIN)]
+    pres = [fbo(simW, simH, R16F, RED, F16, NEAR), fbo(simW, simH, R16F, RED, F16, NEAR)]
+    vi = di = pi = 0
+
+    return {
+      curl: fbo(simW, simH, R16F, RED, F16, NEAR),
+      div: fbo(simW, simH, R16F, RED, F16, NEAR),
+    }
+  }
+
+  let aux = build()
+
+  const velCur = () => vel[vi]
+  const dyeCur = () => dye[di]
+  const presCur = () => pres[pi]
+
+  const blit = (target) => {
+    if (target == null) {
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    } else {
+      gl.viewport(0, 0, target.w, target.h)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb)
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+  const useProg = (p) => gl.useProgram(p.p)
+
+  // ================= splats =================
+  const splatField = (field, idxRef, getIdx, x, y, dx, dy, color, radius, aspect) => {
+    // field: [fboA, fboB]; reads front, writes back, swaps index
+    const front = field[getIdx()]
+    const back = field[1 - getIdx()]
+    useProg(splatP)
+    gl.uniform1i(splatP.u.uTarget, front.attach(0))
+    gl.uniform1f(splatP.u.aspect, aspect)
+    gl.uniform2f(splatP.u.point, x, y)
+    gl.uniform1f(splatP.u.radius, radius)
+    gl.uniform3f(splatP.u.color, dx, dy, color)
+    blit(back)
+    // swap
+    if (field === vel) vi ^= 1
+    else if (field === dye) di ^= 1
+  }
+
+  const CRIMSON = [0.5, 0.02, 0.08]
+
+  const splatVel = (x, y, vx, vy, radius = 0.0022) =>
+    splatField(vel, null, () => vi, x, y, vx, vy, 0, radius, simW / simH)
+  const splatDye = (x, y, strength = 0.4, radius = 0.003) =>
+    splatField(dye, null, () => di, x, y, CRIMSON[0] * strength, CRIMSON[1] * strength, CRIMSON[2] * strength, radius, dyeW / dyeH)
+
+  // pour emitters biased toward the hero text (left-center of viewport)
   const emitters = []
   const buildEmitters = () => {
     emitters.length = 0
     const hero = document.querySelector('.hero')
     const hr = hero ? hero.getBoundingClientRect() : null
-    const n = Math.max(6, Math.floor(W / 160))
+    const W = cv.clientWidth || innerWidth
+    const n = Math.max(7, Math.floor(W / 140))
     for (let i = 0; i < n; i++) {
-      const x = (i / (n - 1)) * W + (Math.random() - 0.5) * 60
-      // bias emission toward the text side (left-center)
-      const bias = hr ? Math.exp(-Math.pow((x - (hr.left + hr.width * 0.35)) / (W * 0.45), 2)) : 0
-      emitters.push({ x, rate: 0.4 + Math.random() * 0.9 + bias * 1.6, acc: Math.random() })
+      const fx = (i + 0.5) / n
+      const px = fx * W
+      const bias = hr
+        ? Math.exp(-Math.pow((px - (hr.left + hr.width * 0.3)) / (W * 0.42), 2))
+        : 0
+      emitters.push({
+        x: fx,
+        rate: 0.6 + Math.random() * 0.9 + bias * 2.2,
+        acc: Math.random(),
+      })
     }
   }
   buildEmitters()
-  let lastResizeW = W
 
+  const pointer = { x: 0, y: 0, px: 0, py: 0, down: false, has: false }
+  const toSim = e => {
+    const r = cv.getBoundingClientRect()
+    return {
+      x: (e.clientX - r.left) / r.width,
+      y: 1 - (e.clientY - r.top) / r.height, // sim space: y up, pour falls -y
+    }
+  }
   addEventListener('pointermove', e => {
-    pointer.px = pointer.x; pointer.py = pointer.y
-    pointer.x = e.clientX; pointer.y = e.clientY
-    pointer.active = true
+    const p = toSim(e)
+    if (!pointer.has) { pointer.px = p.x; pointer.py = p.y }
+    pointer.x = p.x; pointer.y = p.y
+    pointer.has = true
   })
-  addEventListener('pointerleave', () => { pointer.active = false; pointer.x = -9999 })
+  addEventListener('pointerdown', e => {
+    const p = toSim(e)
+    pointer.x = pointer.px = p.x
+    pointer.y = pointer.py = p.y
+    pointer.down = true
+    pointer.has = true
+  })
+  addEventListener('pointerup', () => { pointer.down = false })
+  addEventListener('pointerleave', () => { pointer.has = false })
 
-  // ---------- glossy droplet rendering ----------
-  const drawDrop = (d, t) => {
-    const wob = Math.sin(t * 0.004 + d.seed) * 0.12
-    const stretch = 1 + Math.min(d.vy * 0.12, 0.55) + wob
-    const rx = d.r * (2 - stretch * 0.6) // wider when stretched vertically? keep blob-ish
-    const ry = d.r * stretch
+  // ================= sim step =================
+  const step = (dt) => {
+    const V = velCur(), D = aux.div, C = aux.curl, P = presCur()
 
-    ctx.save()
-    ctx.translate(d.x, d.y)
-    ctx.scale(1 / Math.sqrt(stretch), Math.sqrt(stretch))
+    // curl of velocity
+    useProg(curlP)
+    gl.uniform2f(curlP.u.texelSize, V.texel)
+    gl.uniform1i(curlP.u.uVelocity, V.attach(0))
+    blit(C)
 
-    // outer glow
-    const g = ctx.createRadialGradient(0, 0, d.r * 0.2, 0, 0, d.r * 2.1)
-    g.addColorStop(0, 'rgba(224,17,47,0.28)')
-    g.addColorStop(0.55, 'rgba(160,8,26,0.12)')
-    g.addColorStop(1, 'rgba(224,17,47,0)')
-    ctx.fillStyle = g
-    ctx.beginPath(); ctx.arc(0, 0, d.r * 2.1, 0, Math.PI * 2); ctx.fill()
+    // vorticity confinement -> writes back into velocity (ping-pong)
+    useProg(vortP)
+    gl.uniform2f(vortP.u.texelSize, V.texel)
+    gl.uniform1f(vortP.u.curl, 28)
+    gl.uniform1f(vortP.u.dt, dt)
+    gl.uniform1i(vortP.u.uVelocity, V.attach(0))
+    gl.uniform1i(vortP.u.uCurl, C.attach(1))
+    blit(vel[1 - vi])
+    vi ^= 1
 
-    // body — deep crimson with vertical gradient (thick bottom, glossy top)
-    const body = ctx.createRadialGradient(-d.r * 0.35, -d.r * 0.4, d.r * 0.1, 0, 0, d.r)
-    body.addColorStop(0, '#ff5c7a')
-    body.addColorStop(0.35, '#e0112f')
-    body.addColorStop(0.8, '#7a0616')
-    body.addColorStop(1, '#3d0810')
-    ctx.fillStyle = body
-    ctx.beginPath(); ctx.arc(0, 0, d.r, 0, Math.PI * 2); ctx.fill()
+    // divergence
+    const V2 = velCur()
+    useProg(divP)
+    gl.uniform2f(divP.u.texelSize, V2.texel)
+    gl.uniform1i(divP.u.uVelocity, V2.attach(0))
+    blit(D)
 
-    // rim light bottom
-    ctx.strokeStyle = 'rgba(255,120,140,0.35)'
-    ctx.lineWidth = Math.max(1, d.r * 0.06)
-    ctx.beginPath(); ctx.arc(0, 0, d.r * 0.92, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke()
+    // pressure: clear then Jacobi ping-pong
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pres[0].fb)
+    gl.clearColor(0, 0, 0, 1)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    pi = 0
+    useProg(presP)
+    gl.uniform2f(presP.u.texelSize, V2.texel)
+    gl.uniform1i(presP.u.uDivergence, D.attach(0))
+    for (let i = 0; i < 20; i++) {
+      gl.uniform1i(presP.u.uPressure, pres[pi].attach(1))
+      blit(pres[1 - pi])
+      pi ^= 1
+    }
 
-    // specular highlight — offset upper-left, the "wet" tell
-    const hx = -d.r * 0.38, hy = -d.r * 0.45
-    const hl = ctx.createRadialGradient(hx, hy, 0, hx, hy, d.r * 0.55)
-    hl.addColorStop(0, 'rgba(255,255,255,0.75)')
-    hl.addColorStop(0.4, 'rgba(255,220,228,0.28)')
-    hl.addColorStop(1, 'rgba(255,255,255,0)')
-    ctx.fillStyle = hl
-    ctx.beginPath(); ctx.arc(hx, hy, d.r * 0.55, 0, Math.PI * 2); ctx.fill()
+    // subtract pressure gradient -> velocity
+    useProg(gradP)
+    gl.uniform2f(gradP.u.texelSize, V2.texel)
+    gl.uniform1i(gradP.u.uPressure, pres[pi].attach(0))
+    gl.uniform1i(gradP.u.uVelocity, V2.attach(1))
+    blit(vel[1 - vi])
+    vi ^= 1
 
-    // secondary tiny glint
-    ctx.fillStyle = 'rgba(255,255,255,0.5)'
-    ctx.beginPath(); ctx.arc(d.r * 0.3, -d.r * 0.62, d.r * 0.09, 0, Math.PI * 2); ctx.fill()
+    // advect velocity
+    const V3 = velCur()
+    useProg(advP)
+    gl.uniform2f(advP.u.texelSize, V3.texel)
+    gl.uniform2f(advP.u.dyeTexelSize, V3.texel)
+    gl.uniform1f(advP.u.dt, dt)
+    gl.uniform1f(advP.u.dissipation, 0.35)
+    gl.uniform1i(advP.u.uVelocity, V3.attach(0))
+    gl.uniform1i(advP.u.uSource, V3.attach(1))
+    blit(vel[1 - vi])
+    vi ^= 1
 
-    ctx.restore()
+    // advect dye (uses new velocity field)
+    const V4 = velCur()
+    const Dc = dyeCur()
+    gl.uniform2f(advP.u.texelSize, V4.texel)
+    gl.uniform2f(advP.u.dyeTexelSize, Dc.texel)
+    gl.uniform1f(advP.u.dissipation, 0.055) // slow fade — glossy trails linger
+    gl.uniform1i(advP.u.uVelocity, V4.attach(0))
+    gl.uniform1i(advP.u.uSource, Dc.attach(1))
+    blit(dye[1 - di])
+    di ^= 1
   }
 
-  // ---------- interaction ----------
-  // proximity to pointer or targets pushes drops; targets add gentle attraction
-  const interact = (d, t) => {
-    // pointer: repel + drag
-    if (pointer.active) {
-      const dx = d.x - pointer.x, dy = d.y - pointer.y
-      const dist = Math.hypot(dx, dy)
-      const R = 140
-      if (dist < R && dist > 0.01) {
-        const f = (1 - dist / R) * 2.4
-        d.vx += (dx / dist) * f * 0.12
-        d.vy += (dy / dist) * f * 0.10 - 0.05 // slight lift = surface tension feel
-        d.r += (1 - dist / R) * 0.06
-      }
-    }
-    // targets (text/cards): drops swell & slow near them = liquid "clinging"
-    const els = targets()
-    for (const el of els) {
-      const r = el.getBoundingClientRect()
-      if (r.bottom < -50 || r.top > H + 50) continue
-      const cx = r.left + r.width / 2, cy = r.top + r.height / 2
-      const dx = d.x - cx, dy = d.y - cy
-      const dist = Math.hypot(dx, dy)
-      const R = Math.max(r.width, r.height) * 0.9
-      if (dist < R && dist > 0.01) {
-        const f = 1 - dist / R
-        // gentle pull toward element + thickening
-        d.vx -= (dx / dist) * f * 0.05
-        d.vy -= (dy / dist) * f * 0.04 - f * 0.03
-        d.r += f * 0.05
-        d.stretchBoost = (d.stretchBoost || 0) + f * 0.002
-      }
-    }
+  // ================= render =================
+  const render = () => {
+    useProg(dispP)
+    gl.uniform1i(dispP.u.uDye, dyeCur().attach(0))
+    gl.uniform2f(dispP.u.uTexel, dyeCur().texel)
+    blit(null)
   }
 
-  // ---------- main loop ----------
-  let t = 0
-  const step = () => {
-    t += 16.7
-    ctx.clearRect(0, 0, W, H)
+  // ================= main loop =================
+  let last = performance.now()
+  let raf = 0
 
-    // emit
+  const frame = (now) => {
+    const dt = Math.min((now - last) / 1000, 1 / 30)
+    last = now
+
+    // pour emitters: crimson dye + downward velocity, denser near hero
     for (const e of emitters) {
-      e.acc += e.rate
-      if (e.acc >= 1) {
+      e.acc += e.rate * dt * 60
+      while (e.acc >= 1) {
         e.acc -= 1
-        spawn(e.x + (Math.random() - 0.5) * 24, -12, Math.random() < 0.18)
+        const jx = e.x + (Math.random() - 0.5) * 0.014
+        const fall = -120 - Math.random() * 70
+        splatVel(jx, 1.04, 0, fall, 0.0022)
+        splatDye(jx, 1.04, 0.55 + Math.random() * 0.45, 0.0034)
       }
     }
 
-    // occasional hero-text drip (heavier, glossy)
-    if (!reduced && Math.random() < 0.02) {
-      const hero = document.querySelector('.hero-title')
-      if (hero) {
-        const r = hero.getBoundingClientRect()
-        spawn(r.left + Math.random() * r.width, r.bottom + 6, true)
+    // pointer: drag stirs the liquid, adds dye
+    if (pointer.has) {
+      const dx = pointer.x - pointer.px
+      const dy = pointer.y - pointer.py
+      pointer.px = pointer.x; pointer.py = pointer.y
+      if (pointer.down) {
+        const k = 900
+        splatVel(pointer.x, pointer.y, dx * k, dy * k, 0.0026)
+        splatDye(pointer.x, pointer.y, 0.4 + Math.random() * 0.3, 0.0032)
       }
     }
 
-    // physics + draw back-to-front by radius (big behind)
-    for (const d of drops) {
-      d.wob += 0.08
-      interact(d)
-      // viscous fall: terminal velocity by size
-      const term = 0.9 + d.r * 0.045
-      d.vy = Math.min(d.vy + 0.012, term)
-      d.vx *= 0.985 // drag
-      d.x += d.vx + Math.sin(d.wob) * 0.25 // wobble drift
-      d.y += d.vy
-      d.r = Math.max(2.5, d.r * 0.999) // slow evaporation/merge feel
-      d.stretch = 1 + Math.min(d.vy * 0.12, 0.6)
-      if (d.y > H + 40 || d.r < 2.5) d.life = 0
-    }
-
-    // cull
-    for (let i = drops.length - 1; i >= 0; i--) if (drops[i].life <= 0) drops.splice(i, 1)
-
-    // merge illusion: draw small drops first, large last (large overlap reads as coalesced)
-    const sorted = [...drops].sort((a, b) => a.r - b.r)
-    for (const d of sorted) drawDrop(d, t)
-
-    requestAnimationFrame(step)
+    step(dt * 1.5) // slightly slowed time = heavier, more viscous feel
+    render()
+    raf = requestAnimationFrame(frame)
   }
 
-  if (reduced) {
-    // static glossy drops only
-    for (let i = 0; i < 24; i++) spawn(Math.random() * W, Math.random() * H, i % 5 === 0)
-    for (const d of drops) { d.vy = 0; drawDrop(d, 0) }
-  } else {
-    requestAnimationFrame(step)
-  }
-
-  // rebuild emitters on resize (debounced-ish)
   let rT
-  addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { resize(); buildEmitters() }, 200) })
+  const onResize = () => {
+    clearTimeout(rT)
+    rT = setTimeout(() => {
+      for (const arr of [vel, dye, pres])
+        for (const f of arr) { gl.deleteFramebuffer(f.fb); gl.deleteTexture(f.tex) }
+      for (const k in aux) { gl.deleteFramebuffer(aux[k].fb); gl.deleteTexture(aux[k].tex) }
+      aux = build()
+      buildEmitters()
+    }, 250)
+  }
+  addEventListener('resize', onResize)
+
+  raf = requestAnimationFrame(frame)
 })()
