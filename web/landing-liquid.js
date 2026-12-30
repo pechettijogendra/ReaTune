@@ -194,7 +194,7 @@
       in vec2 vUv; out vec4 frag;
       void main(){
         vec3 dye = texture(uDye, vUv).rgb;
-        float dens = clamp(dye.r * 1.4 + dye.g * 0.4, 0.0, 1.0);
+        float dens = clamp(dye.r * 0.95 + dye.g * 0.3, 0.0, 1.0);
 
         // obstacle mask: glowing wet rim where liquid meets UI edges
         float m  = texture(uMask, vUv).r;
@@ -217,13 +217,13 @@
         // oxblood ramp: thin film = hot crimson rim, thick body = near-black blood
         vec3 thin = uThin;
         vec3 deep = uDeep;
-        vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
+        vec3 col = mix(thin, deep, smoothstep(0.05, 0.9, dens));
         col *= 0.55 + 0.95 * diff;
         col += uWarm * pow(diff, 2.0);              // broad wet sheen
-        col += vec3(1.0) * spec * 3.2;              // tight specular
+        col += vec3(1.0) * spec * 2.7;              // tight specular
 
         // fresnel-ish edge glow
-        float edge = smoothstep(0.22, 0.0, dens) * 0.3;
+        float edge = smoothstep(0.22, 0.0, dens) * 0.26;
         col += uWarm * 1.4 * edge;
 
         // rim glow removed — real flow deflection replaces it
@@ -371,7 +371,7 @@
   const useProg = (p) => gl.useProgram(p.p)
 
   // oxblood palette
-  const BLOOD_DYE = [0.30, 0.002, 0.025]
+  const BLOOD_DYE = [0.38, 0.004, 0.032]
   const dyeCol = () => BLOOD_DYE
 
   // ================= obstacle mask (DOM rects -> uv space) =================
@@ -605,9 +605,9 @@
     gl.uniform1i(dispP.u.uMask, 2)
     gl.uniform2fv(dispP.u.uMaskTexel, [1 / simW, 1 / simH])
     gl.uniform1f(dispP.u.uTime, now / 1000)
-    gl.uniform3f(dispP.u.uThin, 0.26, 0.008, 0.025)
-    gl.uniform3f(dispP.u.uDeep, 0.04, 0.001, 0.01)
-    gl.uniform3f(dispP.u.uWarm, 0.65, 0.05, 0.11)
+    gl.uniform3f(dispP.u.uThin, 0.36, 0.012, 0.034)
+    gl.uniform3f(dispP.u.uDeep, 0.10, 0.003, 0.02)
+    gl.uniform3f(dispP.u.uWarm, 0.72, 0.06, 0.13)
     blit(null)
   }
 
