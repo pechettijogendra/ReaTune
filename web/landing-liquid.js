@@ -1,8 +1,9 @@
 /* ReaTune — glossy crimson liquid pour.
    Real WebGL2 stable-fluids sim: ping-pong velocity/pressure/dye FBOs,
    vorticity confinement, Jacobi pressure solve, semi-Lagrangian advection.
-   Continuous pour emitters up top, drag-to-stir, glossy crimson shading
-   with specular derived from the dye gradient.
+   Continuous pour emitters up top, cursor stir, viscous cling around UI
+   obstacles (cards/buttons/hero) via a DOM mask, oxblood glossy shading
+   with specular + wet rim highlights.
    Falls back to a static crimson wash if WebGL2/floats are unavailable. */
 (() => {
   const cv = document.getElementById('liquid-canvas')
@@ -43,8 +44,9 @@
       }`,
     advection: `#version 300 es
       precision highp float; precision highp sampler2D;
-      uniform sampler2D uVelocity, uSource; uniform vec2 texelSize;
+      uniform sampler2D uVelocity, uSource, uMask; uniform vec2 texelSize;
       uniform vec2 dyeTexelSize; uniform float dt; uniform float dissipation;
+      uniform float uDamp;
       in vec2 vUv; out vec4 frag;
       vec4 bilerp(sampler2D sam, vec2 uv, vec2 tsize){
         vec2 st = uv/tsize - 0.5;
@@ -59,7 +61,27 @@
         vec2 coord = vUv - dt * bilerp(uVelocity, vUv, texelSize).xy * texelSize;
         vec4 result = bilerp(uSource, coord, dyeTexelSize);
         float decay = 1.0 + dissipation * dt;
-        frag = result / decay;
+        result /= decay;
+        // viscous cling: liquid slows and thins near UI obstacles
+        float m = texture(uMask, vUv).r;
+        result.rgb *= 1.0 - m * uDamp;
+        frag = result;
+      }`,
+    mask: `#version 300 es
+      precision highp float;
+      uniform vec4 uRects[24];
+      uniform int uCount;
+      in vec2 vUv; out vec4 frag;
+      void main(){
+        float m = 0.0;
+        for (int i = 0; i < 24; i++) {
+          if (i >= uCount) break;
+          vec4 r = uRects[i];
+          vec2 d = abs(vUv - r.xy) - r.zw;
+          float sd = max(d.x, d.y);
+          m = max(m, 1.0 - smoothstep(-0.0015, 0.0015, sd));
+        }
+        frag = vec4(m, 0.0, 0.0, 1.0);
       }`,
     divergence: `#version 300 es
       precision highp float; precision highp sampler2D;
@@ -134,13 +156,19 @@
       }`,
     display: `#version 300 es
       precision highp float; precision highp sampler2D;
-      uniform sampler2D uDye;
+      uniform sampler2D uDye, uMask;
       uniform vec2 uTexel;
+      uniform vec2 uMaskTexel;
       in vec2 vUv; out vec4 frag;
       void main(){
         vec3 dye = texture(uDye, vUv).rgb;
         float dens = clamp(dye.r * 1.4 + dye.g * 0.4, 0.0, 1.0);
-        if (dens < 0.004) { frag = vec4(0.0); return; }
+
+        // obstacle mask: glowing wet rim where liquid meets UI edges
+        float m  = texture(uMask, vUv).r;
+        float rim = m * (1.0 - m) * 4.0; // peaks at the mask boundary
+
+        if (dens < 0.004 && rim < 0.02) { frag = vec4(0.0); return; }
 
         // glossy shading: fake surface normal from dye gradient -> specular
         float lx = texture(uDye, vUv - vec2(uTexel.x, 0.0)).r;
@@ -152,20 +180,24 @@
         vec3 lightDir = normalize(vec3(-0.35, 0.85, 0.55));
         float diff = max(dot(n, lightDir), 0.0);
         vec3 halfDir = normalize(lightDir + vec3(0.0, 0.0, 1.0));
-        float spec = pow(max(dot(n, halfDir), 0.0), 48.0);
+        float spec = pow(max(dot(n, halfDir), 0.0), 56.0);
 
-        // crimson ramp: thin film = bright rim, thick body = deep blood
-        vec3 thin = vec3(1.0, 0.34, 0.48);
-        vec3 deep = vec3(0.10, 0.004, 0.025);
+        // oxblood ramp: thin film = hot crimson rim, thick body = near-black blood
+        vec3 thin = vec3(1.0, 0.30, 0.42);
+        vec3 deep = vec3(0.06, 0.002, 0.018);
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
-        col *= 0.5 + 0.9 * diff;
-        col += vec3(1.0, 0.72, 0.78) * spec * 1.6;
+        col *= 0.45 + 1.0 * diff;
+        col += vec3(0.55, 0.05, 0.12) * pow(diff, 2.0) * 0.5;   // broad wet sheen
+        col += vec3(1.0, 0.78, 0.86) * spec * 2.1;              // tight specular
 
         // fresnel-ish edge glow
-        float edge = smoothstep(0.22, 0.0, dens) * 0.55;
-        col += vec3(0.95, 0.18, 0.32) * edge;
+        float edge = smoothstep(0.22, 0.0, dens) * 0.6;
+        col += vec3(0.95, 0.16, 0.30) * edge;
 
-        float alpha = smoothstep(0.004, 0.3, dens) * 0.95;
+        // wet rim around cards/buttons/hero — liquid clinging to glass edges
+        col += vec3(1.0, 0.38, 0.5) * rim * rim * 1.4;
+
+        float alpha = max(smoothstep(0.004, 0.3, dens) * 0.95, rim * rim * 0.85);
         frag = vec4(col, alpha);
       }`,
   }
@@ -208,7 +240,8 @@
   const presP = program(FS.pressure)
   const gradP = program(FS.gradientSubtract)
   const dispP = program(FS.display)
-  if (!splatP || !advP || !divP || !curlP || !vortP || !presP || !gradP || !dispP) return
+  const maskP = program(FS.mask)
+  if (!splatP || !advP || !divP || !curlP || !vortP || !presP || !gradP || !dispP || !maskP) return
 
   // fullscreen triangle
   const buf = gl.createBuffer()
@@ -272,6 +305,7 @@
     return {
       curl: fbo(simW, simH, R16F, RED, F16, NEAR),
       div: fbo(simW, simH, R16F, RED, F16, NEAR),
+      mask: fbo(simW, simH, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, LIN),
     }
   }
 
@@ -293,29 +327,69 @@
   }
   const useProg = (p) => gl.useProgram(p.p)
 
+  // ================= obstacle mask (DOM rects -> uv space) =================
+  const MASK_PAD = 18 // px of "wet rim" around each element
+  const updateMask = () => {
+    const W = innerWidth, H = innerHeight
+    const rects = []
+    const seen = new Set()
+    document
+      .querySelectorAll('.hero-content, .card, a.btn, .btn')
+      .forEach(el => {
+        const r = el.getBoundingClientRect()
+        if (r.width < 4 || r.height < 4) return
+        // skip elements scrolled fully off-screen
+        if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) return
+        const key = `${r.left | 0},${r.top | 0},${r.width | 0},${r.height | 0}`
+        if (seen.has(key)) return
+        seen.add(key)
+        rects.push([
+          (r.left + r.width / 2) / W,
+          1 - (r.top + r.height / 2) / H, // uv: y up
+          (r.width / 2 + MASK_PAD) / W,
+          (r.height / 2 + MASK_PAD) / H,
+        ])
+      })
+    useProg(maskP)
+    gl.uniform1i(maskP.u.uCount, Math.min(rects.length, 24))
+    gl.uniform4fv(maskP.u.uRects, new Float32Array(rects.slice(0, 24).flat()))
+    blit(aux.mask)
+  }
+  updateMask()
+  let maskTick = false
+  const scheduleMask = () => {
+    if (maskTick) return
+    maskTick = true
+    requestAnimationFrame(() => { maskTick = false; updateMask() })
+  }
+  addEventListener('scroll', scheduleMask, { passive: true })
+  addEventListener('resize', scheduleMask)
+  setInterval(scheduleMask, 1200) // catch late layout shifts (fonts, images)
+
   // ================= splats =================
-  const splatField = (field, idxRef, getIdx, x, y, dx, dy, color, radius, aspect) => {
-    // field: [fboA, fboB]; reads front, writes back, swaps index
-    const front = field[getIdx()]
-    const back = field[1 - getIdx()]
+  const splatField = (field, getIdx, x, y, r, g, b, radius, aspect) => {
+    const i = getIdx()
+    const front = field[i]
+    const back = field[1 - i]
     useProg(splatP)
     gl.uniform1i(splatP.u.uTarget, front.attach(0))
     gl.uniform1f(splatP.u.aspect, aspect)
     gl.uniform2f(splatP.u.point, x, y)
     gl.uniform1f(splatP.u.radius, radius)
-    gl.uniform3f(splatP.u.color, dx, dy, color)
+    gl.uniform3f(splatP.u.color, r, g, b)
     blit(back)
-    // swap
     if (field === vel) vi ^= 1
     else if (field === dye) di ^= 1
   }
 
-  const CRIMSON = [0.5, 0.02, 0.08]
-
+  // oxblood dye
+  const CRIMSON = [0.40, 0.006, 0.05]
   const splatVel = (x, y, vx, vy, radius = 0.0022) =>
-    splatField(vel, null, () => vi, x, y, vx, vy, 0, radius, simW / simH)
-  const splatDye = (x, y, strength = 0.4, radius = 0.003) =>
-    splatField(dye, null, () => di, x, y, CRIMSON[0] * strength, CRIMSON[1] * strength, CRIMSON[2] * strength, radius, dyeW / dyeH)
+    splatField(vel, () => vi, x, y, vx, vy, 0, radius, simW / simH)
+  const splatDye = (x, y, strength = 0.5, radius = 0.0034) =>
+    splatField(dye, () => di, x, y,
+      CRIMSON[0] * strength, CRIMSON[1] * strength, CRIMSON[2] * strength,
+      radius, dyeW / dyeH)
 
   // pour emitters biased toward the hero text (left-center of viewport)
   const emitters = []
@@ -368,6 +442,11 @@
   const step = (dt) => {
     const V = velCur(), D = aux.div, C = aux.curl, P = presCur()
 
+    // bind obstacle mask once for this step's advection passes
+    const maskUnit = 2
+    gl.activeTexture(gl.TEXTURE0 + maskUnit)
+    gl.bindTexture(gl.TEXTURE_2D, aux.mask.tex)
+
     // curl of velocity
     useProg(curlP)
     gl.uniform2fv(curlP.u.texelSize, V.texel)
@@ -377,7 +456,7 @@
     // vorticity confinement -> writes back into velocity (ping-pong)
     useProg(vortP)
     gl.uniform2fv(vortP.u.texelSize, V.texel)
-    gl.uniform1f(vortP.u.curl, 28)
+    gl.uniform1f(vortP.u.curl, 30)
     gl.uniform1f(vortP.u.dt, dt)
     gl.uniform1i(vortP.u.uVelocity, V.attach(0))
     gl.uniform1i(vortP.u.uCurl, C.attach(1))
@@ -413,24 +492,27 @@
     blit(vel[1 - vi])
     vi ^= 1
 
-    // advect velocity
+    // advect velocity (strong cling to obstacles)
     const V3 = velCur()
     useProg(advP)
     gl.uniform2fv(advP.u.texelSize, V3.texel)
     gl.uniform2fv(advP.u.dyeTexelSize, V3.texel)
     gl.uniform1f(advP.u.dt, dt)
-    gl.uniform1f(advP.u.dissipation, 0.35)
+    gl.uniform1f(advP.u.dissipation, 0.3)
+    gl.uniform1i(advP.u.uMask, maskUnit)
+    gl.uniform1f(advP.u.uDamp, 0.92)
     gl.uniform1i(advP.u.uVelocity, V3.attach(0))
     gl.uniform1i(advP.u.uSource, V3.attach(1))
     blit(vel[1 - vi])
     vi ^= 1
 
-    // advect dye (uses new velocity field)
+    // advect dye (uses new velocity field; gentler thinning near obstacles)
     const V4 = velCur()
     const Dc = dyeCur()
     gl.uniform2fv(advP.u.texelSize, V4.texel)
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
-    gl.uniform1f(advP.u.dissipation, 0.055) // slow fade — glossy trails linger
+    gl.uniform1f(advP.u.dissipation, 0.04) // slow fade — glossy trails linger
+    gl.uniform1f(advP.u.uDamp, 0.6)
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
     gl.uniform1i(advP.u.uSource, Dc.attach(1))
     blit(dye[1 - di])
@@ -442,6 +524,10 @@
     useProg(dispP)
     gl.uniform1i(dispP.u.uDye, dyeCur().attach(0))
     gl.uniform2fv(dispP.u.uTexel, dyeCur().texel)
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, aux.mask.tex)
+    gl.uniform1i(dispP.u.uMask, 2)
+    gl.uniform2fv(dispP.u.uMaskTexel, [1 / simW, 1 / simH])
     blit(null)
   }
 
@@ -456,19 +542,19 @@
     const dt = Math.min((now - last) / 1000, 1 / 30)
     last = now
 
-    // pour emitters: crimson dye + downward velocity, denser near hero
+    // pour emitters: oxblood dye + downward velocity, denser near hero
     for (const e of emitters) {
       e.acc += e.rate * dt * 60
       while (e.acc >= 1) {
         e.acc -= 1
         const jx = e.x + (Math.random() - 0.5) * 0.014
-        const fall = -120 - Math.random() * 70
-        splatVel(jx, 1.04, 0, fall, 0.0022)
-        splatDye(jx, 1.04, 0.55 + Math.random() * 0.45, 0.0034)
+        const fall = -105 - Math.random() * 60
+        splatVel(jx, 1.04, 0, fall, 0.0024)
+        splatDye(jx, 1.04, 0.6 + Math.random() * 0.5, 0.0036)
       }
     }
 
-    // pointer: drag stirs the liquid, adds dye
+    // pointer: drag stirs hard + adds dye; hover leaves a soft wake
     if (pointer.has) {
       const dx = pointer.x - pointer.px
       const dy = pointer.y - pointer.py
@@ -477,6 +563,8 @@
         const k = 900
         splatVel(pointer.x, pointer.y, dx * k, dy * k, 0.0026)
         splatDye(pointer.x, pointer.y, 0.4 + Math.random() * 0.3, 0.0032)
+      } else if (Math.abs(dx) + Math.abs(dy) > 0.0004) {
+        splatVel(pointer.x, pointer.y, dx * 260, dy * 260, 0.0016)
       }
     }
 
@@ -498,6 +586,7 @@
       for (const k in aux) { gl.deleteFramebuffer(aux[k].fb); gl.deleteTexture(aux[k].tex) }
       aux = build()
       buildEmitters()
+      updateMask()
     }, 250)
   }
   addEventListener('resize', onResize)
