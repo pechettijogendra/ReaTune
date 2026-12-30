@@ -226,8 +226,16 @@ export default function App() {
               value={query}
               onChange={e => setQuery(e.target.value)}
             />
-            <button className="settings-toggle" onClick={() => setShowSettings(s => !s)} title="Settings">
-              ⚙
+            <button
+              className={`settings-toggle${showSettings ? ' is-open' : ''}`}
+              onClick={() => setShowSettings(s => !s)}
+              title="Settings"
+              aria-label="Settings"
+            >
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" />
+              </svg>
             </button>
           </div>
           <TrackList
