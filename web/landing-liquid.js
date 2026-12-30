@@ -534,7 +534,7 @@
     gl.uniform1f(advP.u.dissipation, 0.3)
     gl.uniform1i(advP.u.uMask, maskUnit)
     gl.uniform1f(advP.u.uDamp, 0.92)
-    gl.uniform1f(advP.u.uFall, 0.55)
+    gl.uniform1f(advP.u.uFall, 0.35)
     gl.uniform1f(advP.u.uRepel, 160)
     gl.uniform1i(advP.u.uVelocity, V3.attach(0))
     gl.uniform1i(advP.u.uSource, V3.attach(1))
@@ -548,7 +548,7 @@
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
     gl.uniform1f(advP.u.dissipation, 0.01) // slow fade — glossy trails linger
     gl.uniform1f(advP.u.uDamp, 0.15)
-    gl.uniform1f(advP.u.uFall, 0.7)
+    gl.uniform1f(advP.u.uFall, 0.45)
     gl.uniform1f(advP.u.uRepel, 0)
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
     gl.uniform1i(advP.u.uSource, Dc.attach(1))
