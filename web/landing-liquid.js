@@ -409,7 +409,7 @@
     const hero = document.querySelector('.hero')
     const hr = hero ? hero.getBoundingClientRect() : null
     const W = cv.clientWidth || innerWidth
-    const n = Math.max(7, Math.floor(W / 140))
+    const n = Math.max(2, Math.min(5, Math.round(W / 480)))
     for (let i = 0; i < n; i++) {
       const fx = (i + 0.5) / n
       const px = fx * W
@@ -418,7 +418,7 @@
         : 0
       emitters.push({
         x: fx,
-        rate: 1.0 + Math.random() * 1.4 + bias * 3.2,
+        rate: 0.5 + Math.random() * 0.7 + bias * 1.4,
         acc: Math.random(),
       })
     }
@@ -524,7 +524,7 @@
     const Dc = dyeCur()
     gl.uniform2fv(advP.u.texelSize, V4.texel)
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
-    gl.uniform1f(advP.u.dissipation, 0.006) // slow fade — glossy trails linger
+    gl.uniform1f(advP.u.dissipation, 0.01) // slow fade — glossy trails linger
     gl.uniform1f(advP.u.uDamp, 0.15)
     gl.uniform1f(advP.u.uFall, 0.7)
     gl.uniform1f(advP.u.uRepel, 0)
@@ -563,9 +563,9 @@
       while (e.acc >= 1) {
         e.acc -= 1
         const jx = e.x + (Math.random() - 0.5) * 0.014
-        const fall = -800 - Math.random() * 400
-        splatVel(jx, 1.04, 0, fall, 0.0035)
-        splatDye(jx, 1.04, 1.7 + Math.random() * 0.8, 0.0095)
+        const fall = -380 - Math.random() * 220
+        splatVel(jx, 1.04, 0, fall, 0.0022)
+        splatDye(jx, 1.04, 0.9 + Math.random() * 0.5, 0.004)
       }
     }
 
