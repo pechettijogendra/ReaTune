@@ -49,6 +49,8 @@
       uniform float uDamp;
       uniform float uFall;
       uniform float uRepel;
+      uniform float uTime;
+      uniform float uWobble;
       in vec2 vUv; out vec4 frag;
       vec4 bilerp(sampler2D sam, vec2 uv, vec2 tsize){
         vec2 st = uv/tsize - 0.5;
@@ -62,6 +64,10 @@
       void main(){
         vec2 coord = vUv - dt * bilerp(uVelocity, vUv, texelSize).xy * texelSize;
         coord.y += uFall * dt; // gravity: dye free-falls regardless of local flow
+        // liquid feel: streams sway/stretch sinusoidally as they fall
+        coord.x += (sin(vUv.y * 22.0 + vUv.x * 11.0 + uTime * 1.9) * 0.6
+                  + sin(vUv.y * 51.0 - vUv.x * 7.0 - uTime * 3.1) * 0.4)
+                  * uWobble * dt * 10.0;
         vec4 result = bilerp(uSource, coord, dyeTexelSize);
         float decay = 1.0 + dissipation * dt;
         result /= decay;
@@ -544,6 +550,8 @@
     gl.uniform1f(advP.u.uDamp, 0.78)
     gl.uniform1f(advP.u.uFall, 0.5)
     gl.uniform1f(advP.u.uRepel, 160)
+    gl.uniform1f(advP.u.uTime, 0)
+    gl.uniform1f(advP.u.uWobble, 0)
     gl.uniform1i(advP.u.uVelocity, V3.attach(0))
     gl.uniform1i(advP.u.uSource, V3.attach(1))
     blit(vel[1 - vi])
@@ -558,6 +566,8 @@
     gl.uniform1f(advP.u.uDamp, 0.06)
     gl.uniform1f(advP.u.uFall, 0.62)
     gl.uniform1f(advP.u.uRepel, 0)
+    gl.uniform1f(advP.u.uTime, (window.__t || 0))
+    gl.uniform1f(advP.u.uWobble, 0.02)
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
     gl.uniform1i(advP.u.uSource, Dc.attach(1))
     blit(dye[1 - di])
@@ -599,8 +609,9 @@
           e.x = Math.min(0.96, Math.max(0.04, e.x))
         }
         const jx = e.x + (Math.random() - 0.5) * (e.edge ? 0.005 : 0.018)
-        splatVel(jx, 1.04, 0, e.fall, e.edge ? 0.0028 : 0.0022)
-        splatDye(jx, 1.04, (e.edge ? 0.7 : 0.9) + Math.random() * 0.5, e.edge ? 0.005 : 0.004)
+        const bead = Math.random() < 0.14
+        splatVel(jx, 1.04, 0, e.fall * (bead ? 1.45 : 1), e.edge ? 0.0028 : (bead ? 0.0038 : 0.0022))
+        splatDye(jx, 1.04, ((e.edge ? 0.7 : 0.9) + Math.random() * 0.5) * (bead ? 1.7 : 1), e.edge ? 0.005 : (bead ? 0.0065 : 0.004))
       }
     }
 
@@ -618,6 +629,7 @@
       }
     }
 
+    window.__t = now / 1000
     step(dt * 1.5) // slightly slowed time = heavier, more viscous feel
     render(now)
     } catch (err) {
