@@ -323,7 +323,7 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: 0.08em;
   text-transform: uppercase;
   padding: 13px 30px;
-  border-radius: var(--r-full);
+  border-radius: 0;
   cursor: pointer;
   position: relative;
   transition: background var(--dur-fast), border-color var(--dur-fast),
@@ -404,7 +404,7 @@ section { position: relative; z-index: 3; }
 .feature-card {
   background: var(--glass-regular-bg);
   border: 1px solid var(--glass-border);
-  border-radius: var(--r-xl);
+  border-radius: 0;
   padding: var(--sp-8);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -540,7 +540,7 @@ html { scrollbar-width: none; }
 .step-card {
   position: relative;
   padding: 30px 26px 26px;
-  border-radius: var(--r-lg);
+  border-radius: 0;
   background: var(--glass-regular-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -569,7 +569,7 @@ html { scrollbar-width: none; }
 }
 .tech-item {
   padding: 8px 18px;
-  border-radius: var(--r-full);
+  border-radius: 0;
   border: 1px solid var(--glass-border);
   background: var(--glass-clear-bg);
   backdrop-filter: var(--glass-blur-clear);
