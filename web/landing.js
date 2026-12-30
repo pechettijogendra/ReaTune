@@ -84,6 +84,39 @@ document.addEventListener('DOMContentLoaded', () => {
     })
   }
 
+  // ============ pulsing dot grid (Anime.js timeline) ============
+  const dotGrid = document.getElementById('dot-grid')
+  if (dotGrid) {
+    const frag = document.createDocumentFragment()
+    for (let i = 0; i < 169; i++) {
+      const d = document.createElement('div')
+      d.className = 'dot'
+      frag.appendChild(d)
+    }
+    dotGrid.appendChild(frag)
+
+    if (hasAnime) {
+      const options = {
+        grid: [13, 13],
+        from: 'center',
+      }
+      const io = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          if (!en.isIntersecting) return
+          io.disconnect()
+          anime({
+            targets: dotGrid.querySelectorAll('.dot'),
+            scale: anime.stagger([1.1, 0.75], options),
+            ease: 'inOutQuad',
+            duration: 900,
+            delay: anime.stagger(200, options),
+          })
+        })
+      }, { threshold: 0.3 })
+      io.observe(dotGrid)
+    }
+  }
+
   // Smooth parallax on abstract shapes
   const hero = document.querySelector('.hero')
   const shapes = document.querySelectorAll('.abstract-shape, .abstract-sheen, .float-dot, .float-ring')

@@ -579,3 +579,30 @@ html { scrollbar-width: none; }
 }
 @media (max-width: 720px) { .step-grid { grid-template-columns: 1fr; } }
 
+
+/* ---------- dot grid pulse field ---------- */
+.dot-field-section {
+  padding: 10px 0 30px;
+  position: relative;
+  z-index: 1;
+}
+.dot-grid {
+  display: grid;
+  grid-template-columns: repeat(13, 1fr);
+  gap: clamp(8px, 1.4vw, 18px);
+  max-width: 860px;
+  margin: 0 auto;
+  justify-items: center;
+}
+.dot-grid .dot {
+  width: clamp(4px, 0.7vw, 7px);
+  height: clamp(4px, 0.7vw, 7px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff8fa3, var(--p-crimson-500, #e0112f) 70%);
+  box-shadow: 0 0 8px rgba(224, 17, 47, 0.35);
+  opacity: 0.55;
+  will-change: transform;
+}
+@media (max-width: 720px) {
+  .dot-grid { grid-template-columns: repeat(9, 1fr); }
+}
