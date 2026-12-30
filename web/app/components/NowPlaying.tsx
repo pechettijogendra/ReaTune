@@ -64,6 +64,11 @@ export function NowPlaying({ track, playing, onToggle, onNext, onPrev, onSeek }:
       </div>
 
       <div className="np-controls">
+        {playing && (
+          <div className="eq" aria-hidden="true">
+            <i /><i /><i />
+          </div>
+        )}
         <button className="tbtn" onClick={onPrev} title="Previous">|&lt;</button>
         <button className="tbtn tbtn-play" onClick={onToggle} title={playing ? 'Pause' : 'Play'}>
           {playing ? '❚❚' : '▶'}

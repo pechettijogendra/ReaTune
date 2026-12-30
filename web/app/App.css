@@ -184,10 +184,8 @@ body {
 
 .btn {
   appearance: none;
-  border: 1px solid var(--glass-border);
-  background: var(--glass-regular-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--color-foreground);
   font-family: var(--font-body);
   font-size: var(--fs-sm);
@@ -199,59 +197,43 @@ body {
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-out),
               border-color var(--dur-fast) var(--ease-out),
-              box-shadow var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
               transform var(--dur-fast) var(--ease-out);
-  position: relative;
-}
-
-.btn::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(180deg, var(--w-10), transparent 55%);
-  pointer-events: none;
 }
 
 .btn:hover {
-  border-color: var(--glass-border-strong);
-  background: var(--glass-regular-bg-strong);
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
   transform: translateY(-1px);
-  box-shadow: var(--glass-shadow-sm);
 }
 
-.btn:active { transform: translateY(0) scale(0.98); }
+.btn:active { transform: translateY(0) scale(0.97); }
 
-.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
 .btn-primary {
-  background: linear-gradient(180deg, var(--p-crimson-500), var(--p-crimson-600));
-  border-color: transparent;
+  background: #c40f2e;
+  border-color: #c40f2e;
   color: #fff;
-  box-shadow: var(--glass-shadow-glow);
-}
-
-.btn-primary::before {
-  background: linear-gradient(180deg, rgba(255,255,255,0.22), transparent 55%);
 }
 
 .btn-primary:hover {
-  filter: brightness(1.12);
-  box-shadow: 0 0 52px rgba(224, 17, 47, 0.55), var(--glass-shadow-sm);
+  background: #e0112f;
+  border-color: #e0112f;
+  color: #fff;
+  transform: translateY(-1px);
 }
 
 .btn-ghost {
-  background: var(--glass-clear-bg);
-  border-color: var(--glass-border);
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.16);
   color: var(--color-foreground-secondary);
-  backdrop-filter: var(--glass-blur-clear);
-  -webkit-backdrop-filter: var(--glass-blur-clear);
 }
 
 .btn-ghost:hover {
   color: var(--color-foreground);
-  background: var(--glass-regular-bg);
-  border-color: var(--glass-border-strong);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.32);
 }
 
 .btn-sm { padding: 7px var(--sp-3); font-size: var(--fs-xs); }
@@ -309,18 +291,20 @@ body {
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-out),
               border-color var(--dur-fast) var(--ease-out),
-              box-shadow var(--dur-fast) var(--ease-out);
+              box-shadow var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
 }
 
 .track-row:hover {
-  background: var(--w-04, rgba(255,255,255,0.04));
-  border-color: var(--glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  transform: translateX(3px);
 }
 
 .track-row.playing {
-  background: var(--glass-tinted-bg);
-  border-color: rgba(255, 48, 88, 0.3);
-  box-shadow: inset 0 1px 0 var(--w-10), var(--glass-shadow-sm);
+  background: rgba(224, 17, 47, 0.07);
+  border-color: rgba(255, 48, 88, 0.22);
+  box-shadow: inset 2px 0 0 var(--accent, #e0112f), var(--glass-shadow-sm);
 }
 
 .track-art {
@@ -445,10 +429,8 @@ body {
   width: 40px;
   height: 40px;
   border-radius: var(--r-full);
-  border: 1px solid var(--glass-border);
-  background: var(--glass-clear-bg);
-  backdrop-filter: var(--glass-blur-clear);
-  -webkit-backdrop-filter: var(--glass-blur-clear);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--color-foreground);
   font-size: 15px;
   cursor: pointer;
@@ -462,8 +444,8 @@ body {
 }
 
 .tbtn:hover {
-  background: var(--glass-regular-bg);
-  border-color: var(--glass-border-strong);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.28);
   transform: translateY(-1px);
 }
 
@@ -473,15 +455,15 @@ body {
   width: 48px;
   height: 48px;
   font-size: 17px;
-  background: linear-gradient(180deg, var(--p-crimson-500), var(--p-crimson-600));
-  border-color: transparent;
+  background: #c40f2e;
+  border-color: #c40f2e;
   color: #fff;
-  box-shadow: var(--glass-shadow-glow);
 }
 
 .tbtn-play:hover {
-  filter: brightness(1.15);
-  box-shadow: 0 0 52px rgba(224, 17, 47, 0.6);
+  background: #e0112f;
+  border-color: #e0112f;
+  box-shadow: 0 0 24px rgba(224, 17, 47, 0.4);
 }
 
 .np-progress {
@@ -868,3 +850,26 @@ body {
   border-radius: var(--r-full);
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--w-28); }
+
+/* ---- live equalizer indicator (nowbar) ---- */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 18px;
+  margin-right: 2px;
+}
+.eq i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent, #e0112f);
+  transform-origin: bottom;
+  animation: eq-bounce 0.9s ease-in-out infinite;
+}
+.eq i:nth-child(2) { animation-delay: 0.18s; }
+.eq i:nth-child(3) { animation-delay: 0.36s; }
+@keyframes eq-bounce {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}

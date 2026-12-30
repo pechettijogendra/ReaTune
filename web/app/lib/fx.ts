@@ -60,7 +60,7 @@ export function initFx() {
     })
   }
 
-  // ---- now-playing art pulses on every track change ----
+  // ---- now-playing transitions on every track change ----
   const npText = document.querySelector('.np-text')
   if (npText) {
     const npIO = new MutationObserver(() => {
@@ -73,7 +73,60 @@ export function initFx() {
           ease: 'out(3)',
         })
       }
+      // title/artist slide-swap
+      animate(npText.querySelectorAll('.np-title, .np-sub'), {
+        opacity: [0, 1],
+        y: [10, 0],
+        duration: 420,
+        delay: stagger(40),
+        ease: 'out(3)',
+      })
     })
     npIO.observe(npText, { subtree: true, childList: true, characterData: true })
+  }
+
+  // ---- play/pause button pulse on toggle ----
+  const playBtn = document.querySelector('.tbtn-play')
+  if (playBtn) {
+    const pbIO = new MutationObserver(() => {
+      animate(playBtn, {
+        scale: [1, 0.82, 1.08, 1],
+        duration: 380,
+        ease: 'out(3)',
+      })
+    })
+    pbIO.observe(playBtn, { childList: true, characterData: true, subtree: true })
+  }
+
+  // ---- settings option buttons pop on select ----
+  document.addEventListener('click', e => {
+    const btn = (e.target as HTMLElement).closest?.('.settings-btn')
+    if (btn) {
+      animate(btn, {
+        scale: [1, 0.88, 1],
+        duration: 320,
+        ease: 'out(3)',
+      })
+    }
+  })
+
+  // ---- empty-state fade when it appears ----
+  const main = document.querySelector('.main')
+  if (main) {
+    const emptyIO = new MutationObserver(muts => {
+      for (const m of muts) {
+        m.addedNodes.forEach(n => {
+          if (n instanceof HTMLElement && n.classList.contains('empty')) {
+            animate(n, {
+              opacity: [0, 1],
+              y: [12, 0],
+              duration: 500,
+              ease: 'out(3)',
+            })
+          }
+        })
+      }
+    })
+    emptyIO.observe(main, { childList: true, subtree: true })
   }
 }
