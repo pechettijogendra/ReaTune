@@ -220,10 +220,10 @@
         float n1 = vnoise(vUv * vec2(120.0, 170.0) + vec2(0.0, -uTime * 3.2));
         float n2 = vnoise(vUv * vec2(60.0, 85.0) + vec2(uTime * 0.6, -uTime * 2.0));
         float n3 = vnoise(vUv * vec2(240.0, 340.0) + vec2(-uTime * 0.4, -uTime * 4.0));
-        float foamN = smoothstep(0.58, 0.95, n1 * 0.45 + n2 * 0.33 + n3 * 0.22);
+        float foamN = smoothstep(0.66, 0.97, n1 * 0.45 + n2 * 0.33 + n3 * 0.22);
         float foamZone = smoothstep(0.55, 0.10, dens) * smoothstep(0.015, 0.09, dens);
-        float foam = foamN * foamZone;
-        col = mix(col, vec3(1.0), foam * 0.9);
+        float foam = foamN * foamZone * 0.55;
+        col = mix(col, vec3(1.0), foam * 0.45);
 
         float alpha = max(smoothstep(0.001, 0.08, dens) * 0.95, foam * smoothstep(0.02, 0.12, dens));
         frag = vec4(col, alpha);
@@ -445,7 +445,7 @@
         x: fx,
         edge: false,
         fall: -380 - Math.random() * 220,
-        rate: 0.5 + Math.random() * 0.7 + bias * 1.4,
+        rate: 0.7 + Math.random() * 0.9 + bias * 1.6,
         acc: Math.random(),
       })
     }
@@ -542,7 +542,7 @@
     gl.uniform1f(advP.u.dissipation, 0.3)
     gl.uniform1i(advP.u.uMask, maskUnit)
     gl.uniform1f(advP.u.uDamp, 0.78)
-    gl.uniform1f(advP.u.uFall, 0.35)
+    gl.uniform1f(advP.u.uFall, 0.5)
     gl.uniform1f(advP.u.uRepel, 160)
     gl.uniform1i(advP.u.uVelocity, V3.attach(0))
     gl.uniform1i(advP.u.uSource, V3.attach(1))
@@ -556,7 +556,7 @@
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
     gl.uniform1f(advP.u.dissipation, 0.01) // slow fade — glossy trails linger
     gl.uniform1f(advP.u.uDamp, 0.06)
-    gl.uniform1f(advP.u.uFall, 0.45)
+    gl.uniform1f(advP.u.uFall, 0.62)
     gl.uniform1f(advP.u.uRepel, 0)
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
     gl.uniform1i(advP.u.uSource, Dc.attach(1))
