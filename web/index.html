@@ -28,6 +28,7 @@
     </div>
     <div class="nav-links">
       <a href="#features">Features</a>
+      <a href="#tech">Tech</a>
       <a href="#download">Download</a>
       <a href="#about">About</a>
     </div>
@@ -91,6 +92,26 @@
           <h3>Every Platform</h3>
           <p>Built with React, Motion, and WebGL. Runs in your browser today. Native desktop coming soon.</p>
         </div>
+        <div class="feature-card">
+          <div class="feature-icon">⌕</div>
+          <h3>Smart Search</h3>
+          <p>Instant search across titles, artists, and albums. Auto-generated playlists and favorites persist between sessions.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">◐</div>
+          <h3>Album Art & Color</h3>
+          <p>Embedded cover art is pulled from FLAC, OGG, M4A and MP3 files. Dominant colors tint the interface to match your music.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔒</div>
+          <h3>Private by Design</h3>
+          <p>Everything runs locally in your browser. Your library never leaves your machine — no accounts, no cloud, no tracking.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">⌨</div>
+          <h3>Keyboard First</h3>
+          <p>Full transport control without touching the mouse: space to play, arrows to seek, shortcuts for volume, shuffle and repeat.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -126,6 +147,42 @@
     </div>
   </section>
 
+  <section id="tech" class="how">
+    <div class="container">
+      <h2 class="section-title">Under the Hood</h2>
+      <div class="step-grid">
+        <div class="step-card">
+          <div class="step-num">A</div>
+          <h3>Audio Engine</h3>
+          <p>Web Audio API handles decoding, gapless playback, seek and volume. An AnalyserNode taps the output and feeds a 24-band FFT spectrum that drives the visuals in real time.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">B</div>
+          <h3>Library Scanner</h3>
+          <p>The File System Access API recursively walks your folders, filters audio extensions, extracts ID3v2 tags and embedded pictures, then caches everything in IndexedDB for instant reloads.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">C</div>
+          <h3>Liquid Widget</h3>
+          <p>A WebGL2 stable-fluids simulation — ping-pong velocity and dye buffers, vorticity confinement, Jacobi pressure solve — rendered as a glossy blob that inherits your album's color palette. Draggable anywhere on screen.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">D</div>
+          <h3>Interface Shell</h3>
+          <p>React 19 with Motion animations: a collapsible sidebar for library browsing, a searchable track list, a now-playing bar with seek and volume, and full keyboard shortcuts throughout.</p>
+        </div>
+      </div>
+      <div class="tech-strip">
+        <span class="tech-item">FLAC / OGG / M4A / MP3</span>
+        <span class="tech-item">ID3v2 + APIC art</span>
+        <span class="tech-item">Gapless playback</span>
+        <span class="tech-item">Drag & drop import</span>
+        <span class="tech-item">Shuffle & repeat</span>
+        <span class="tech-item">Offline library cache</span>
+      </div>
+    </div>
+  </section>
+
   <section id="download" class="download">
     <div class="container">
       <h2 class="section-title">Get ReaTune</h2>
@@ -142,8 +199,12 @@
       <h2 class="section-title">About</h2>
       <p class="about-text">
         ReaTune is a personal project — a music player that doesn't look like every other app.
-        Black and blood crimson. A liquid widget that lives on your desktop, glowing with your music.
-        Built with modern web technologies: React 19, Motion, WebGL, and the File System Access API.
+        Black and blood crimson. A liquid widget that lives on your screen, glowing with your music.
+        Under the surface it's a real audio application: a WebGL2 fluid simulator, a Web Audio
+        engine with live spectrum analysis, a recursive library scanner that reads your files'
+        metadata and cover art, and a React interface built for keyboard-driven listening.
+        Everything runs locally in the browser — your music never touches a server.
+        Built with React 19, Motion, WebGL2, and the File System Access API.
       </p>
       <div class="social-links">
         <a href="#" class="social-link">GitHub</a>
