@@ -370,13 +370,13 @@
 
     // curl of velocity
     useProg(curlP)
-    gl.uniform2f(curlP.u.texelSize, V.texel)
+    gl.uniform2fv(curlP.u.texelSize, V.texel)
     gl.uniform1i(curlP.u.uVelocity, V.attach(0))
     blit(C)
 
     // vorticity confinement -> writes back into velocity (ping-pong)
     useProg(vortP)
-    gl.uniform2f(vortP.u.texelSize, V.texel)
+    gl.uniform2fv(vortP.u.texelSize, V.texel)
     gl.uniform1f(vortP.u.curl, 28)
     gl.uniform1f(vortP.u.dt, dt)
     gl.uniform1i(vortP.u.uVelocity, V.attach(0))
@@ -387,7 +387,7 @@
     // divergence
     const V2 = velCur()
     useProg(divP)
-    gl.uniform2f(divP.u.texelSize, V2.texel)
+    gl.uniform2fv(divP.u.texelSize, V2.texel)
     gl.uniform1i(divP.u.uVelocity, V2.attach(0))
     blit(D)
 
@@ -397,7 +397,7 @@
     gl.clear(gl.COLOR_BUFFER_BIT)
     pi = 0
     useProg(presP)
-    gl.uniform2f(presP.u.texelSize, V2.texel)
+    gl.uniform2fv(presP.u.texelSize, V2.texel)
     gl.uniform1i(presP.u.uDivergence, D.attach(0))
     for (let i = 0; i < 20; i++) {
       gl.uniform1i(presP.u.uPressure, pres[pi].attach(1))
@@ -407,7 +407,7 @@
 
     // subtract pressure gradient -> velocity
     useProg(gradP)
-    gl.uniform2f(gradP.u.texelSize, V2.texel)
+    gl.uniform2fv(gradP.u.texelSize, V2.texel)
     gl.uniform1i(gradP.u.uPressure, pres[pi].attach(0))
     gl.uniform1i(gradP.u.uVelocity, V2.attach(1))
     blit(vel[1 - vi])
@@ -416,8 +416,8 @@
     // advect velocity
     const V3 = velCur()
     useProg(advP)
-    gl.uniform2f(advP.u.texelSize, V3.texel)
-    gl.uniform2f(advP.u.dyeTexelSize, V3.texel)
+    gl.uniform2fv(advP.u.texelSize, V3.texel)
+    gl.uniform2fv(advP.u.dyeTexelSize, V3.texel)
     gl.uniform1f(advP.u.dt, dt)
     gl.uniform1f(advP.u.dissipation, 0.35)
     gl.uniform1i(advP.u.uVelocity, V3.attach(0))
@@ -428,8 +428,8 @@
     // advect dye (uses new velocity field)
     const V4 = velCur()
     const Dc = dyeCur()
-    gl.uniform2f(advP.u.texelSize, V4.texel)
-    gl.uniform2f(advP.u.dyeTexelSize, Dc.texel)
+    gl.uniform2fv(advP.u.texelSize, V4.texel)
+    gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
     gl.uniform1f(advP.u.dissipation, 0.055) // slow fade — glossy trails linger
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
     gl.uniform1i(advP.u.uSource, Dc.attach(1))
@@ -441,15 +441,18 @@
   const render = () => {
     useProg(dispP)
     gl.uniform1i(dispP.u.uDye, dyeCur().attach(0))
-    gl.uniform2f(dispP.u.uTexel, dyeCur().texel)
+    gl.uniform2fv(dispP.u.uTexel, dyeCur().texel)
     blit(null)
   }
 
   // ================= main loop =================
   let last = performance.now()
   let raf = 0
+  window.__liquidFrames = 0
 
   const frame = (now) => {
+    window.__liquidFrames++
+    try {
     const dt = Math.min((now - last) / 1000, 1 / 30)
     last = now
 
@@ -479,6 +482,10 @@
 
     step(dt * 1.5) // slightly slowed time = heavier, more viscous feel
     render()
+    } catch (err) {
+      window.__liquidErr = String(err && err.stack || err)
+      return
+    }
     raf = requestAnimationFrame(frame)
   }
 
