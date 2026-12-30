@@ -51,6 +51,7 @@
       uniform float uRepel;
       uniform float uTime;
       uniform float uWobble;
+      uniform vec3 uAttr; // cursor attractor: xy=pos, z=strength
       in vec2 vUv; out vec4 frag;
       vec4 bilerp(sampler2D sam, vec2 uv, vec2 tsize){
         vec2 st = uv/tsize - 0.5;
@@ -68,6 +69,10 @@
         coord.x += (sin(vUv.y * 22.0 + vUv.x * 11.0 + uTime * 1.9) * 0.6
                   + sin(vUv.y * 51.0 - vUv.x * 7.0 - uTime * 3.1) * 0.4)
                   * uWobble * dt * 10.0;
+        // magnet: dye is pulled toward the cursor within a local radius
+        float ad = distance(vUv, uAttr.xy);
+        float infl = exp(-ad * ad / 0.09);
+        coord += (uAttr.xy - vUv) * infl * uAttr.z * dt * 6.0;
         vec4 result = bilerp(uSource, coord, dyeTexelSize);
         float decay = 1.0 + dissipation * dt;
         result /= decay;
@@ -552,6 +557,7 @@
     gl.uniform1f(advP.u.uRepel, 160)
     gl.uniform1f(advP.u.uTime, 0)
     gl.uniform1f(advP.u.uWobble, 0)
+    gl.uniform3f(advP.u.uAttr, 0, 0, 0)
     gl.uniform1i(advP.u.uVelocity, V3.attach(0))
     gl.uniform1i(advP.u.uSource, V3.attach(1))
     blit(vel[1 - vi])
@@ -568,6 +574,7 @@
     gl.uniform1f(advP.u.uRepel, 0)
     gl.uniform1f(advP.u.uTime, (window.__t || 0))
     gl.uniform1f(advP.u.uWobble, 0.02)
+    gl.uniform3f(advP.u.uAttr, pointer.has ? pointer.x : 0, pointer.has ? pointer.y : 0, pointer.has ? 0.3 : 0)
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
     gl.uniform1i(advP.u.uSource, Dc.attach(1))
     blit(dye[1 - di])
