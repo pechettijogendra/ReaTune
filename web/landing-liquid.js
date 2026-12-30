@@ -356,7 +356,7 @@
   const useProg = (p) => gl.useProgram(p.p)
 
   // ================= obstacle mask (DOM rects -> uv space) =================
-  const MASK_PAD = 7 // px of "wet rim" around each element
+  const MASK_PAD = 5 // px of "wet rim" around each element
   // block elements mask as one box; text elements mask per rendered line
   const BLOCK_SEL = '.feature-card, .btn, .feature-icon, .download-buttons'
   const TEXT_SEL = '.hero-title, .hero-sub, .meta-line, .section-title, .about-text, .download-sub, .social-link, .nav-name'
@@ -541,7 +541,7 @@
     gl.uniform1f(advP.u.dt, dt)
     gl.uniform1f(advP.u.dissipation, 0.3)
     gl.uniform1i(advP.u.uMask, maskUnit)
-    gl.uniform1f(advP.u.uDamp, 0.92)
+    gl.uniform1f(advP.u.uDamp, 0.78)
     gl.uniform1f(advP.u.uFall, 0.35)
     gl.uniform1f(advP.u.uRepel, 160)
     gl.uniform1i(advP.u.uVelocity, V3.attach(0))
@@ -555,7 +555,7 @@
     gl.uniform2fv(advP.u.texelSize, V4.texel)
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
     gl.uniform1f(advP.u.dissipation, 0.01) // slow fade — glossy trails linger
-    gl.uniform1f(advP.u.uDamp, 0.15)
+    gl.uniform1f(advP.u.uDamp, 0.06)
     gl.uniform1f(advP.u.uFall, 0.45)
     gl.uniform1f(advP.u.uRepel, 0)
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
