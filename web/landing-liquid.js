@@ -319,7 +319,7 @@
   const R16F = gl.R16F, RED = gl.RED, NEAR = gl.NEAREST
 
   // ================= sim state (ping-pong pairs) =================
-  const SIM = 192
+  const SIM = 224
   let simW, simH, dyeW, dyeH
   let vel = [], dye = [], pres = []
   let vi = 0, di = 0, pi = 0 // index of current (read/front) buffer
