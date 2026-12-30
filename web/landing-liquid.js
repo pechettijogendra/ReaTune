@@ -209,15 +209,15 @@
         float spec = pow(max(dot(n, halfDir), 0.0), 56.0);
 
         // oxblood ramp: thin film = hot crimson rim, thick body = near-black blood
-        vec3 thin = vec3(1.0, 0.05, 0.09);
+        vec3 thin = vec3(1.0, 0.12, 0.12); // TEMP: brighter red
         vec3 deep = vec3(0.04, 0.001, 0.01);
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
-        col *= 0.6 + 1.1 * diff;
-        col += vec3(0.55, 0.05, 0.12) * pow(diff, 2.0) * 0.5;   // broad wet sheen
-        col += vec3(1.0) * spec * 2.1;              // tight specular
+        col *= 0.8 + 1.3 * diff; // TEMP: brighter
+        col += vec3(0.55, 0.05, 0.12) * pow(diff, 2.0) * 0.15; // TEMP   // broad wet sheen
+        col += vec3(1.0) * spec * 0.4; // TEMP: spec off              // tight specular
 
         // fresnel-ish edge glow
-        float edge = smoothstep(0.22, 0.0, dens) * 0.6;
+        float edge = 0.0; // TEMP: edge glow off
         col += vec3(0.9, 0.03, 0.08) * edge;
 
         // rim glow removed — real flow deflection replaces it
@@ -229,9 +229,9 @@
         float foamN = smoothstep(0.78, 0.99, n1 * 0.45 + n2 * 0.33 + n3 * 0.22);
         float foamZone = smoothstep(0.55, 0.10, dens) * smoothstep(0.015, 0.09, dens);
         float foam = foamN * foamZone * 0.15;
-        col = mix(col, vec3(1.0), foam * 0.1);
+        col = mix(col, vec3(1.0), foam * 0.0); // TEMP: foam off
 
-        float alpha = max(smoothstep(0.001, 0.08, dens) * 0.95, foam * smoothstep(0.02, 0.12, dens));
+        float alpha = smoothstep(0.001, 0.08, dens) * 0.95; // TEMP: no foam alpha
         frag = vec4(col, alpha);
       }`,
   }
@@ -440,7 +440,7 @@
     const hero = document.querySelector('.hero')
     const hr = hero ? hero.getBoundingClientRect() : null
     const W = cv.clientWidth || innerWidth
-    const n = Math.max(2, Math.min(5, Math.round(W / 480)))
+    const n = Math.max(8, Math.min(14, Math.round(W / 170)))
     for (let i = 0; i < n; i++) {
       const fx = (i + 0.5) / n
       const px = fx * W
@@ -451,7 +451,7 @@
         x: fx,
         edge: false,
         fall: -380 - Math.random() * 220,
-        rate: 0.7 + Math.random() * 0.9 + bias * 1.6,
+        rate: 1.1 + Math.random() * 1.2 + bias * 2.0,
         acc: Math.random(),
       })
     }
@@ -610,8 +610,8 @@
         }
         const jx = e.x + (Math.random() - 0.5) * (e.edge ? 0.005 : 0.018)
         const bead = Math.random() < 0.14
-        splatVel(jx, 1.04, 0, e.fall * (bead ? 1.45 : 1), e.edge ? 0.0028 : (bead ? 0.0038 : 0.0022))
-        splatDye(jx, 1.04, ((e.edge ? 0.7 : 0.9) + Math.random() * 0.5) * (bead ? 1.7 : 1), e.edge ? 0.005 : (bead ? 0.0065 : 0.004))
+        splatVel(jx, 1.04, 0, e.fall * (bead ? 1.45 : 1), e.edge ? 0.0032 : (bead ? 0.0045 : 0.003))
+        splatDye(jx, 1.04, ((e.edge ? 0.8 : 1.0) + Math.random() * 0.6) * (bead ? 1.7 : 1), e.edge ? 0.006 : (bead ? 0.008 : 0.0065))
       }
     }
 
