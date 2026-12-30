@@ -3,6 +3,7 @@ import { Sidebar } from '@/components/Sidebar'
 import { TrackList } from '@/components/TrackList'
 import { NowPlaying } from '@/components/NowPlaying'
 import { LiquidWidget } from '@/components/LiquidWidget'
+import { Equalizer } from '@/components/Equalizer'
 import { engine } from '@/lib/engine'
 import { scanDirectory, loadRootHandle, saveRootHandle } from '@/lib/library'
 import { parseSpotifyUrl, searchItunes, fetchItunesArtwork, parseLocalTrackMetadata, fetchSpotifyEmbed } from '@/lib/spotify'
@@ -54,6 +55,7 @@ export default function App() {
   })
   const [showSettings, setShowSettings] = useState(false)
   const [showSpotifyInput, setShowSpotifyInput] = useState(false)
+  const [eqGains, setEqGains] = useState<number[]>(() => engine.eqArray())
   const [spotifyUrl, setSpotifyUrl] = useState('')
   const rootRef = useRef<FileSystemDirectoryHandle | null>(null)
   const listRef = useRef<Track[]>([])
@@ -358,6 +360,20 @@ export default function App() {
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="settings-section">
+              <label className="settings-label">Equalizer</label>
+              <Equalizer
+                gains={eqGains}
+                onBand={(i, db) => {
+                  engine.setEqBand(i, db)
+                  setEqGains(engine.eqArray())
+                }}
+                onPreset={g => {
+                  engine.setEqAll(g)
+                  setEqGains(engine.eqArray())
+                }}
+              />
             </div>
             {current?.color && (
               <div className="settings-section">

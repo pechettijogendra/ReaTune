@@ -11,12 +11,17 @@ import type { Track } from '@/lib/types'
 export const BANDS = 24
 const BAND_LO = 40
 
+/** 10-band ISO EQ: centre frequencies (Hz) and gain limits (dB). */
+export const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+export const EQ_DB_MAX = 12
+
 type Listener = () => void
 
 class Engine {
   private ctx: AudioContext | null = null
   private gain: GainNode | null = null
   private analyser: AnalyserNode | null = null
+  private eqNodes: BiquadFilterNode[] = []
   private source: AudioBufferSourceNode | null = null
   private freq: Uint8Array<ArrayBuffer> | null = null
 
@@ -27,6 +32,8 @@ class Engine {
   private startedAt = 0
 
   volume = 0.8
+  /** Per-band EQ gain in dB (-12..+12). */
+  readonly eq = new Float32Array(EQ_FREQS.length)
   /** Smoothed band energies 0..1 for the widget. */
   readonly bands = new Float32Array(BANDS)
   /** Smoothed overall level 0..1. */
@@ -53,7 +60,22 @@ class Engine {
       this.analyser.fftSize = 2048
       this.analyser.smoothingTimeConstant = 0.55
       this.freq = new Uint8Array(this.analyser.frequencyBinCount)
-      this.analyser.connect(this.gain)
+      // EQ chain: source -> analyser -> 10 biquads -> gain -> out
+      let prev: AudioNode = this.analyser
+      const saved = this.loadEq()
+      this.eqNodes = EQ_FREQS.map((f, i) => {
+        const n = this.ctx!.createBiquadFilter()
+        n.type = 'peaking'
+        n.frequency.value = f
+        n.Q.value = f <= 250 ? 0.9 : 1.1
+        const db = saved?.[i] ?? 0
+        this.eq[i] = db
+        n.gain.value = db
+        prev.connect(n)
+        prev = n
+        return n
+      })
+      prev.connect(this.gain)
       this.gain.connect(this.ctx.destination)
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume()
@@ -145,6 +167,40 @@ class Engine {
       this.gain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02)
     }
     this.emit()
+  }
+
+  /** Current EQ gains as a plain array (for React state). */
+  eqArray(): number[] {
+    return Array.from(this.eq)
+  }
+
+  private loadEq(): number[] | null {
+    try {
+      const raw = localStorage.getItem('reatune-eq')
+      if (!raw) return null
+      const arr = JSON.parse(raw) as number[]
+      return arr.length === EQ_FREQS.length ? arr : null
+    } catch { return null }
+  }
+
+  private saveEq(): void {
+    try { localStorage.setItem('reatune-eq', JSON.stringify(Array.from(this.eq))) } catch { /* noop */ }
+  }
+
+  /** Set one EQ band's gain in dB. */
+  setEqBand(i: number, db: number): void {
+    if (i < 0 || i >= EQ_FREQS.length) return
+    const v = Math.max(-EQ_DB_MAX, Math.min(EQ_DB_MAX, db))
+    this.eq[i] = v
+    const node = this.eqNodes[i]
+    if (node && this.ctx) node.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03)
+    this.saveEq()
+    this.emit()
+  }
+
+  /** Set all EQ bands at once (preset or reset). */
+  setEqAll(gains: number[]): void {
+    gains.forEach((db, i) => this.setEqBand(i, db))
   }
 
   private stopSource(): void {
