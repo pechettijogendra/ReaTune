@@ -325,14 +325,17 @@
   let vi = 0, di = 0, pi = 0 // index of current (read/front) buffer
 
   const build = () => {
-    const dpr = Math.min(devicePixelRatio || 1, 1.5)
+    // canvas spans the whole document so liquid falls through every section
+    cv.style.width = '100%'
+    cv.style.height = Math.max(innerHeight, document.documentElement.scrollHeight) + 'px'
+    const dpr = 1 // document-sized canvas: keep memory sane, liquid is soft anyway
     const W = cv.clientWidth || innerWidth
     const H = cv.clientHeight || innerHeight
     cv.width = Math.max(2, W * dpr | 0)
     cv.height = Math.max(2, H * dpr | 0)
     const aspect = W / H
     simH = SIM
-    simW = Math.max(2, Math.round(SIM * aspect))
+    simW = Math.max(2, Math.round(SIM * Math.min(2.4, Math.max(0.55, aspect * 2.0))))
     dyeW = simW * 2
     dyeH = simH * 2
 
@@ -372,18 +375,24 @@
   const BLOCK_SEL = '.btn'
   const TEXT_SEL = '.hero-title, .hero-sub, .meta-line, .section-title, .about-text, .download-sub, .social-link, .nav-name'
   let W = innerWidth, H = innerHeight
-  const toRect = r => [
-    (r.left + r.width / 2) / W,
-    1 - (r.top + r.height / 2) / H, // uv: y up
-    (r.width / 2 + MASK_PAD) / W,
-    (r.height / 2 + MASK_PAD) / H,
-  ]
+  // canvas spans the document: convert viewport rects to document space
+  const toRect = r => {
+    const top = r.top + scrollY, bottom = r.bottom + scrollY
+    return [
+      (r.left + r.width / 2) / W,
+      1 - (top + r.height / 2) / H, // uv: y up, origin at page top
+      (r.width / 2 + MASK_PAD) / W,
+      (r.height / 2 + MASK_PAD) / H,
+    ]
+  }
   const updateMask = () => {
-    W = innerWidth; H = innerHeight
+    W = cv.clientWidth || innerWidth
+    H = cv.clientHeight || innerHeight
     const rects = []
     const push = r => {
       if (r.width < 4 || r.height < 4) return
-      if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) return
+      const top = r.top + scrollY, bottom = r.bottom + scrollY
+      if (bottom < 0 || top > H || r.right < 0 || r.left > W) return
       rects.push(toRect(r))
     }
     document.querySelectorAll(BLOCK_SEL).forEach(push)
@@ -553,7 +562,7 @@
     gl.uniform1f(advP.u.dissipation, 0.3)
     gl.uniform1i(advP.u.uMask, maskUnit)
     gl.uniform1f(advP.u.uDamp, 0.78)
-    gl.uniform1f(advP.u.uFall, 0.35)
+    gl.uniform1f(advP.u.uFall, 0.85)
     gl.uniform1f(advP.u.uRepel, 160)
     gl.uniform1f(advP.u.uTime, 0)
     gl.uniform1f(advP.u.uWobble, 0)
@@ -570,7 +579,7 @@
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
     gl.uniform1f(advP.u.dissipation, 0.01) // slow fade — glossy trails linger
     gl.uniform1f(advP.u.uDamp, 0.06)
-    gl.uniform1f(advP.u.uFall, 0.45)
+    gl.uniform1f(advP.u.uFall, 1.05)
     gl.uniform1f(advP.u.uRepel, 0)
     gl.uniform1f(advP.u.uTime, (window.__t || 0))
     gl.uniform1f(advP.u.uWobble, 0)
@@ -619,10 +628,7 @@
       }
     }
 
-    // scroll drag: the whole liquid field moves with the page
-    const dScroll = scrollY - (window.__lastScroll || 0)
-    window.__lastScroll = scrollY
-    if (dScroll !== 0) splatVel(0.5, 0.5, 0, dScroll * 1.6, 0.7)
+    // (canvas is document-space now — no scroll drag needed)
 
     // splash: droplets bounce where the rivulets land at the bottom
     if (Math.random() < dt * 9) {
@@ -674,6 +680,7 @@
     }, 250)
   }
   addEventListener('resize', onResize)
+  addEventListener('load', () => setTimeout(onResize, 300))
 
   // debug hook: readPixels the dye/velocity fields from devtools
   window.__liquid = {
