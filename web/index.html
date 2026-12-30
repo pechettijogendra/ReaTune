@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="landing.css" />
 </head>
 <body>
+  <canvas id="liquid-canvas" aria-hidden="true"></canvas>
   <nav class="nav">
     <div class="nav-brand">
       <svg class="nav-logo" viewBox="0 0 48 48" aria-hidden="true">
@@ -35,33 +36,33 @@
     <div class="hero-content">
       <h1 class="hero-title">DESIGN BEYOND<br />THE ORDINARY</h1>
       <p class="hero-sub">
-        A music player that feels alive. Glowing liquid visuals react to every beat, driven by album colors and your own music library.
+        ReaTune brings your music to life with a liquid interface that reacts to every beat.
       </p>
       <a href="app/" class="btn btn-primary">VIEW WORK</a>
-      <div class="hero-stats">
-        <div class="stat">
-          <span class="stat-val">∞</span>
-          <span class="stat-label">Songs</span>
-        </div>
-        <div class="stat">
-          <span class="stat-val">∞</span>
-          <span class="stat-label">Folders</span>
-        </div>
-        <div class="stat">
-          <span class="stat-val">∞</span>
-          <span class="stat-label">Platforms</span>
-        </div>
+      <div class="hero-meta">
+        <span class="meta-line">Experimental</span>
+        <span class="meta-line">v0.1</span>
       </div>
     </div>
     <div class="hero-visual">
-      <div class="hero-glow" />
-      <div class="hero-orb hero-orb-1" />
-      <div class="hero-orb hero-orb-2" />
-      <div class="hero-orb hero-orb-3" />
-      <div class="hero-orb hero-orb-4" />
-      <div class="hero-particle hero-particle-1" />
-      <div class="hero-particle hero-particle-2" />
-      <div class="hero-particle hero-particle-3" />
+      <!-- Abstract glossy 3D object on the right -->
+      <div class="hero-abstract">
+        <div class="abstract-shape shape-1" />
+        <div class="abstract-shape shape-2" />
+        <div class="abstract-shape shape-3" />
+        <div class="abstract-sheen" />
+      </div>
+      <!-- Red-tinged planet in bottom left -->
+      <div class="hero-planet">
+        <div class="planet-glow" />
+        <div class="planet-surface" />
+        <div class="planet-atmosphere" />
+      </div>
+      <!-- Small floating elements -->
+      <div class="float-dot dot-1" />
+      <div class="float-dot dot-2" />
+      <div class="float-dot dot-3" />
+      <div class="float-ring ring-1" />
     </div>
   </section>
 
@@ -127,5 +128,6 @@
   </footer>
 
   <script src="landing.js"></script>
+  <script src="landing-liquid.js"></script>
 </body>
 </html>
