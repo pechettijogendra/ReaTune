@@ -701,6 +701,14 @@
   }
   sizeFlakes(); seedFlakes()
 
+  const clearDye = () => {
+    for (const d of dye) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, d.fb)
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    }
+  }
+
   // ================= main loop =================
   let last = performance.now()
   let raf = 0
@@ -808,6 +816,7 @@
       snowTarget = snowTarget ? 0 : 1
       localStorage.setItem('rt-snow', String(snowTarget))
       applyTheme(snowTarget)
+      clearDye() // wipe accumulated liquid/snow so old theme cannot linger
       fadeBoost = 1 // wash old theme out while new one falls in
     })
   }
