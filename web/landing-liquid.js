@@ -220,10 +220,10 @@
         float n1 = vnoise(vUv * vec2(120.0, 170.0) + vec2(0.0, -uTime * 3.2));
         float n2 = vnoise(vUv * vec2(60.0, 85.0) + vec2(uTime * 0.6, -uTime * 2.0));
         float n3 = vnoise(vUv * vec2(240.0, 340.0) + vec2(-uTime * 0.4, -uTime * 4.0));
-        float foamN = smoothstep(0.66, 0.97, n1 * 0.45 + n2 * 0.33 + n3 * 0.22);
+        float foamN = smoothstep(0.72, 0.98, n1 * 0.45 + n2 * 0.33 + n3 * 0.22);
         float foamZone = smoothstep(0.55, 0.10, dens) * smoothstep(0.015, 0.09, dens);
-        float foam = foamN * foamZone * 0.55;
-        col = mix(col, vec3(1.0), foam * 0.45);
+        float foam = foamN * foamZone * 0.3;
+        col = mix(col, vec3(1.0), foam * 0.2);
 
         float alpha = max(smoothstep(0.001, 0.08, dens) * 0.95, foam * smoothstep(0.02, 0.12, dens));
         frag = vec4(col, alpha);
@@ -358,7 +358,7 @@
   // ================= obstacle mask (DOM rects -> uv space) =================
   const MASK_PAD = 5 // px of "wet rim" around each element
   // block elements mask as one box; text elements mask per rendered line
-  const BLOCK_SEL = '.feature-card, .btn, .feature-icon, .download-buttons'
+  const BLOCK_SEL = '.btn'
   const TEXT_SEL = '.hero-title, .hero-sub, .meta-line, .section-title, .about-text, .download-sub, .social-link, .nav-name'
   let W = innerWidth, H = innerHeight
   const toRect = r => [
