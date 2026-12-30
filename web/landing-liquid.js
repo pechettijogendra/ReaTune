@@ -183,6 +183,8 @@
       uniform vec2 uTexel;
       uniform vec2 uMaskTexel;
       uniform float uTime;
+      uniform vec3 uThin, uDeep, uWarm;
+      uniform float uIce; // 0=blood, 1=snow
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vnoise(vec2 p){
         vec2 i = floor(p), f = fract(p);
@@ -214,16 +216,16 @@
         float spec = pow(max(dot(n, halfDir), 0.0), 56.0);
 
         // oxblood ramp: thin film = hot crimson rim, thick body = near-black blood
-        vec3 thin = vec3(0.26, 0.008, 0.025);
-        vec3 deep = vec3(0.04, 0.001, 0.01);
+        vec3 thin = uThin;
+        vec3 deep = uDeep;
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
         col *= 0.55 + 0.95 * diff;
-        col += vec3(0.65, 0.05, 0.11) * pow(diff, 2.0) * 1.0;   // broad wet sheen
+        col += uWarm * pow(diff, 2.0) * 1.0;   // broad wet sheen
         col += vec3(1.0) * spec * 3.2;              // tight specular
 
         // fresnel-ish edge glow
         float edge = smoothstep(0.22, 0.0, dens) * 0.3;
-        col += vec3(0.9, 0.03, 0.08) * edge;
+        col += uWarm * 1.4 * edge;
 
         // rim glow removed — real flow deflection replaces it
 
@@ -236,7 +238,11 @@
         float foam = foamN * foamZone * 0.15;
         col = mix(col, vec3(1.0), foam * 0.0); // TEMP: foam off
 
-        float alpha = smoothstep(0.001, 0.08, dens) * 0.95; // TEMP: no foam alpha
+        // snow sparkle: glinting crystals (only in snow mode)
+        float sp = vnoise(vUv * vec2(280.0, 280.0) + vec2(uTime * 0.4, -uTime * 0.25));
+        float glint = smoothstep(0.74, 0.97, sp) * dens * uIce;
+        col += vec3(1.0) * glint * 1.7;
+        float alpha = max(smoothstep(0.001, 0.08, dens) * 0.95, glint * 0.9);
         frag = vec4(col, alpha);
       }`,
   }
@@ -439,12 +445,18 @@
   }
 
   // oxblood dye
-  const CRIMSON = [0.30, 0.002, 0.025]
+  // theme palettes: 0 = blood, 1 = snow
+  const BLOOD_DYE = [0.30, 0.002, 0.025], SNOW_DYE = [0.92, 0.94, 1.0]
+  const lerp3 = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]
+  let snowMix = 0
+  let snowTarget = localStorage.getItem('rt-snow') === '1' ? 1 : 0
+  let fadeBoost = 0
+  const dyeCol = () => lerp3(BLOOD_DYE, SNOW_DYE, snowMix)
   const splatVel = (x, y, vx, vy, radius = 0.0022) =>
     splatField(vel, () => vi, x, y, vx, vy, 0, radius, simW / simH)
   const splatDye = (x, y, strength = 0.5, radius = 0.0034) =>
     splatField(dye, () => di, x, y,
-      CRIMSON[0] * strength, CRIMSON[1] * strength, CRIMSON[2] * strength,
+      dyeCol()[0] * strength, dyeCol()[1] * strength, dyeCol()[2] * strength,
       radius, dyeW / dyeH)
 
   // pour emitters biased toward the hero text (left-center of viewport)
@@ -577,7 +589,7 @@
     const Dc = dyeCur()
     gl.uniform2fv(advP.u.texelSize, V4.texel)
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
-    gl.uniform1f(advP.u.dissipation, 0.01) // slow fade — glossy trails linger
+    gl.uniform1f(advP.u.dissipation, 0.01 + fadeBoost * 0.14) // slow fade — glossy trails linger
     gl.uniform1f(advP.u.uDamp, 0.06)
     gl.uniform1f(advP.u.uFall, 0.45)
     gl.uniform1f(advP.u.uRepel, 0)
@@ -600,6 +612,11 @@
     gl.uniform1i(dispP.u.uMask, 2)
     gl.uniform2fv(dispP.u.uMaskTexel, [1 / simW, 1 / simH])
     gl.uniform1f(dispP.u.uTime, now / 1000)
+    const sm = snowMix
+    gl.uniform3f(dispP.u.uThin, ...lerp3([0.26,0.008,0.025],[0.92,0.95,1.0],sm))
+    gl.uniform3f(dispP.u.uDeep, ...lerp3([0.04,0.001,0.01],[0.5,0.65,0.85],sm))
+    gl.uniform3f(dispP.u.uWarm, ...lerp3([0.65,0.05,0.11],[0.75,0.85,1.0],sm))
+    gl.uniform1f(dispP.u.uIce, sm)
     blit(null)
   }
 
@@ -612,19 +629,22 @@
     window.__liquidFrames++
     try {
     const dt = Math.min((now - last) / 1000, 1 / 30)
+    snowMix += (snowTarget - snowMix) * Math.min(1, dt * 2.2)
+    fadeBoost = Math.max(0, fadeBoost - dt * 0.8)
     last = now
 
     // pour emitters: oxblood dye + downward velocity, denser near hero
     for (const e of emitters) {
-      e.acc += e.rate * dt * 60
+      e.acc += e.rate * (1 + snowMix * 0.9) * dt * 60
       while (e.acc >= 1) {
         e.acc -= 1
         // random falling: rivulets wander, wall streams stay pinned to edges
         // linear fall: rivulets stay in their lanes
+        const sm = snowMix
         const jx = e.edge ? e.x + (Math.random() - 0.5) * 0.005 : Math.random() * 0.94 + 0.03
         const bead = Math.random() < 0.14
-        splatVel(jx, 1.04, 0, e.fall * (bead ? 1.45 : 1), e.edge ? 0.0032 : (bead ? 0.0045 : 0.003))
-        splatDye(jx, 1.04, ((e.edge ? 0.8 : 1.0) + Math.random() * 0.6) * (bead ? 1.7 : 1), (e.edge ? 0.006 : 0.0045) * (0.6 + Math.random() * 0.9) * (bead ? 1.5 : 1))
+        splatVel(jx, 1.04, 0, (e.fall * (1 - sm) + (-170 - Math.random() * 120) * sm) * (bead ? 1.3 : 1), (e.edge ? 0.0032 : (bead ? 0.0045 : 0.003)) * (1 - sm * 0.5))
+        splatDye(jx, 1.04, ((e.edge ? 0.8 : 1.0) + Math.random() * 0.6) * (bead ? 1.7 : 1) * (1 - sm * 0.5), (e.edge ? 0.006 : 0.0045) * (0.6 + Math.random() * 0.9) * (bead ? 1.5 : 1) * (1 - sm * 0.4))
       }
     }
 
@@ -681,6 +701,16 @@
   }
   addEventListener('resize', onResize)
   addEventListener('load', () => setTimeout(onResize, 300))
+  const themeBtn = document.getElementById('theme-toggle')
+  if (themeBtn) {
+    themeBtn.classList.toggle('is-snow', snowTarget === 1)
+    themeBtn.addEventListener('click', () => {
+      snowTarget = snowTarget ? 0 : 1
+      localStorage.setItem('rt-snow', String(snowTarget))
+      themeBtn.classList.toggle('is-snow', snowTarget === 1)
+      fadeBoost = 1 // wash old color out while new theme falls in
+    })
+  }
 
   // debug hook: readPixels the dye/velocity fields from devtools
   window.__liquid = {
