@@ -226,10 +226,10 @@
         float n1 = vnoise(vUv * vec2(120.0, 170.0) + vec2(0.0, -uTime * 3.2));
         float n2 = vnoise(vUv * vec2(60.0, 85.0) + vec2(uTime * 0.6, -uTime * 2.0));
         float n3 = vnoise(vUv * vec2(240.0, 340.0) + vec2(-uTime * 0.4, -uTime * 4.0));
-        float foamN = smoothstep(0.72, 0.98, n1 * 0.45 + n2 * 0.33 + n3 * 0.22);
+        float foamN = smoothstep(0.78, 0.99, n1 * 0.45 + n2 * 0.33 + n3 * 0.22);
         float foamZone = smoothstep(0.55, 0.10, dens) * smoothstep(0.015, 0.09, dens);
-        float foam = foamN * foamZone * 0.3;
-        col = mix(col, vec3(1.0), foam * 0.2);
+        float foam = foamN * foamZone * 0.15;
+        col = mix(col, vec3(1.0), foam * 0.1);
 
         float alpha = max(smoothstep(0.001, 0.08, dens) * 0.95, foam * smoothstep(0.02, 0.12, dens));
         frag = vec4(col, alpha);
@@ -613,6 +613,15 @@
         splatVel(jx, 1.04, 0, e.fall * (bead ? 1.45 : 1), e.edge ? 0.0028 : (bead ? 0.0038 : 0.0022))
         splatDye(jx, 1.04, ((e.edge ? 0.7 : 0.9) + Math.random() * 0.5) * (bead ? 1.7 : 1), e.edge ? 0.005 : (bead ? 0.0065 : 0.004))
       }
+    }
+
+    // splash: droplets bounce where the rivulets land at the bottom
+    if (Math.random() < dt * 9) {
+      const sx = 0.04 + Math.random() * 0.92
+      const up = 200 + Math.random() * 340
+      const side = (Math.random() - 0.5) * 260
+      splatVel(sx, 0.03, side, up, 0.0018)
+      splatDye(sx, 0.03, 0.5 + Math.random() * 0.4, 0.0028)
     }
 
     // pointer: drag stirs hard + adds dye; hover leaves a soft wake
