@@ -209,15 +209,15 @@
         float spec = pow(max(dot(n, halfDir), 0.0), 56.0);
 
         // oxblood ramp: thin film = hot crimson rim, thick body = near-black blood
-        vec3 thin = vec3(1.0, 0.12, 0.12); // TEMP: brighter red
+        vec3 thin = vec3(1.0, 0.10, 0.14);
         vec3 deep = vec3(0.04, 0.001, 0.01);
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
-        col *= 0.8 + 1.3 * diff; // TEMP: brighter
-        col += vec3(0.55, 0.05, 0.12) * pow(diff, 2.0) * 0.15; // TEMP   // broad wet sheen
-        col += vec3(1.0) * spec * 0.4; // TEMP: spec off              // tight specular
+        col *= 0.7 + 1.15 * diff;
+        col += vec3(0.6, 0.04, 0.10) * pow(diff, 2.0) * 0.7;   // broad wet sheen
+        col += vec3(1.0) * spec * 3.0;              // tight specular
 
         // fresnel-ish edge glow
-        float edge = 0.0; // TEMP: edge glow off
+        float edge = smoothstep(0.22, 0.0, dens) * 0.6;
         col += vec3(0.9, 0.03, 0.08) * edge;
 
         // rim glow removed — real flow deflection replaces it
