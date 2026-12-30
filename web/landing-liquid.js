@@ -203,26 +203,27 @@
         float spec = pow(max(dot(n, halfDir), 0.0), 56.0);
 
         // oxblood ramp: thin film = hot crimson rim, thick body = near-black blood
-        vec3 thin = vec3(1.0, 0.16, 0.26);
-        vec3 deep = vec3(0.045, 0.001, 0.012);
+        vec3 thin = vec3(1.0, 0.05, 0.09);
+        vec3 deep = vec3(0.04, 0.001, 0.01);
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
         col *= 0.6 + 1.1 * diff;
         col += vec3(0.55, 0.05, 0.12) * pow(diff, 2.0) * 0.5;   // broad wet sheen
-        col += vec3(1.0, 0.78, 0.86) * spec * 2.1;              // tight specular
+        col += vec3(1.0) * spec * 2.1;              // tight specular
 
         // fresnel-ish edge glow
         float edge = smoothstep(0.22, 0.0, dens) * 0.6;
-        col += vec3(0.95, 0.16, 0.30) * edge;
+        col += vec3(0.9, 0.03, 0.08) * edge;
 
         // rim glow removed — real flow deflection replaces it
 
         // white foam: animated bubbles on thin, agitated blood edges
-        float n1 = vnoise(vUv * vec2(110.0, 260.0) + vec2(0.0, -uTime * 3.2));
-        float n2 = vnoise(vUv * vec2(55.0, 130.0) + vec2(uTime * 0.6, -uTime * 2.0));
-        float foamN = smoothstep(0.60, 0.92, n1 * 0.62 + n2 * 0.38);
+        float n1 = vnoise(vUv * vec2(120.0, 170.0) + vec2(0.0, -uTime * 3.2));
+        float n2 = vnoise(vUv * vec2(60.0, 85.0) + vec2(uTime * 0.6, -uTime * 2.0));
+        float n3 = vnoise(vUv * vec2(240.0, 340.0) + vec2(-uTime * 0.4, -uTime * 4.0));
+        float foamN = smoothstep(0.58, 0.95, n1 * 0.45 + n2 * 0.33 + n3 * 0.22);
         float foamZone = smoothstep(0.55, 0.10, dens) * smoothstep(0.015, 0.09, dens);
         float foam = foamN * foamZone;
-        col = mix(col, vec3(0.93, 0.89, 0.86), foam * 0.9);
+        col = mix(col, vec3(1.0), foam * 0.9);
 
         float alpha = max(smoothstep(0.001, 0.08, dens) * 0.95, foam * smoothstep(0.02, 0.12, dens));
         frag = vec4(col, alpha);
@@ -410,7 +411,7 @@
   }
 
   // oxblood dye
-  const CRIMSON = [0.40, 0.006, 0.05]
+  const CRIMSON = [0.36, 0.003, 0.03]
   const splatVel = (x, y, vx, vy, radius = 0.0022) =>
     splatField(vel, () => vi, x, y, vx, vy, 0, radius, simW / simH)
   const splatDye = (x, y, strength = 0.5, radius = 0.0034) =>
@@ -434,10 +435,15 @@
         : 0
       emitters.push({
         x: fx,
+        edge: false,
+        fall: -380 - Math.random() * 220,
         rate: 0.5 + Math.random() * 0.7 + bias * 1.4,
         acc: Math.random(),
       })
     }
+    // wall streams: slow rivulets that hug the left/right edges
+    emitters.push({ x: 0.022, edge: true, fall: -300 - Math.random() * 120, rate: 0.5 + Math.random() * 0.4, acc: Math.random() })
+    emitters.push({ x: 0.978, edge: true, fall: -300 - Math.random() * 120, rate: 0.5 + Math.random() * 0.4, acc: Math.random() })
   }
   buildEmitters()
 
@@ -579,10 +585,14 @@
       e.acc += e.rate * dt * 60
       while (e.acc >= 1) {
         e.acc -= 1
-        const jx = e.x + (Math.random() - 0.5) * 0.014
-        const fall = -380 - Math.random() * 220
-        splatVel(jx, 1.04, 0, fall, 0.0022)
-        splatDye(jx, 1.04, 0.9 + Math.random() * 0.5, 0.004)
+        // random falling: rivulets wander, wall streams stay pinned to edges
+        if (!e.edge) {
+          e.x += (Math.random() - 0.5) * 0.05
+          e.x = Math.min(0.96, Math.max(0.04, e.x))
+        }
+        const jx = e.x + (Math.random() - 0.5) * (e.edge ? 0.005 : 0.018)
+        splatVel(jx, 1.04, 0, e.fall, e.edge ? 0.0028 : 0.0022)
+        splatDye(jx, 1.04, (e.edge ? 0.7 : 0.9) + Math.random() * 0.5, e.edge ? 0.005 : 0.004)
       }
     }
 
