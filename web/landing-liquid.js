@@ -60,7 +60,7 @@
       }
       void main(){
         vec2 coord = vUv - dt * bilerp(uVelocity, vUv, texelSize).xy * texelSize;
-        coord.y -= uFall * dt; // gravity: dye free-falls regardless of local flow
+        coord.y += uFall * dt; // gravity: dye free-falls regardless of local flow
         vec4 result = bilerp(uSource, coord, dyeTexelSize);
         float decay = 1.0 + dissipation * dt;
         result /= decay;
