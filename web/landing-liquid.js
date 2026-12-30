@@ -194,7 +194,8 @@
       in vec2 vUv; out vec4 frag;
       void main(){
         vec3 dye = texture(uDye, vUv).rgb;
-        float dens = clamp(dye.r * 0.95 + dye.g * 0.3, 0.0, 1.0);
+        float grain = vnoise(vUv * vec2(340.0, 480.0) + vec2(0.0, -uTime * 0.35));
+        float dens = clamp((dye.r * 0.95 + dye.g * 0.3) * (0.88 + 0.24 * grain), 0.0, 1.0);
 
         // obstacle mask: glowing wet rim where liquid meets UI edges
         float m  = texture(uMask, vUv).r;
@@ -220,8 +221,14 @@
         vec3 col = mix(thin, deep, smoothstep(0.05, 0.9, dens));
         col *= 0.55 + 0.95 * diff;
         col += uWarm * pow(diff, 2.0);              // broad wet sheen
-        col += vec3(1.0) * spec * 2.7;              // tight specular
+        col += vec3(1.0, 0.32, 0.38) * spec * 2.2;   // tight specular — light through blood
 
+        // subsurface transmission: thin film glows red from within
+        float thinFilm = smoothstep(0.30, 0.02, dens) * smoothstep(0.004, 0.05, dens);
+        col += vec3(0.55, 0.03, 0.06) * thinFilm * (0.6 + 0.4 * diff);
+        // darker contact line right at the edge — real fluids pool dark at borders
+        float rimDark = smoothstep(0.10, 0.0, dens) * smoothstep(0.03, 0.0, dens);
+        col *= 1.0 - rimDark * 0.35;
         // fresnel-ish edge glow
         float edge = smoothstep(0.22, 0.0, dens) * 0.26;
         col += uWarm * 1.4 * edge;
