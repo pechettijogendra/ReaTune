@@ -1,6 +1,7 @@
 import type { FileSystemDirectoryHandle, FileSystemFileHandle, FileSystemHandleLike } from '@/lib/fs-types'
 import type { Track } from '@/lib/types'
 import { extractApic } from '@/lib/id3'
+import { extractEmbeddedArt } from '@/lib/embedded-art'
 import { dominantColor } from '@/lib/art'
 
 const AUDIO_EXT = /\.(mp3|flac|wav|ogg|m4a|aac|aiff?|opus|wma)$/i
@@ -71,17 +72,26 @@ export async function scanDirectory(root: FileSystemDirectoryHandle): Promise<Tr
   for (const { handle, relPath } of files) {
     const t: Track = { id: relPath, title: stem(handle.name), relPath, handle }
 
-    // Try embedded art first (MP3 ID3 APIC), then sibling cover.
+    // Try embedded art (ID3 APIC / FLAC picture / Vorbis comment / MP4 covr), then sibling cover.
     try {
       const file = await handle.getFile()
-      const head = file.slice(0, Math.min(file.size, 256 * 1024))
-      const buf = await head.arrayBuffer()
-      const pic = extractApic(buf)
+      const ext = handle.name.split('.').pop()?.toLowerCase() ?? ''
+      let pic: Uint8Array | null = null
+      let mime = 'image/jpeg'
+      if (ext === 'mp3') {
+        const head = file.slice(0, Math.min(file.size, 256 * 1024))
+        pic = extractApic(await head.arrayBuffer())
+        if (pic) {
+          mime = pic[0] === 0xff && pic[1] === 0xd8 ? 'image/jpeg'
+            : pic[0] === 0x89 ? 'image/png'
+            : pic[0] === 0x47 ? 'image/gif'
+            : 'image/jpeg'
+        }
+      } else {
+        const e = await extractEmbeddedArt(file, ext)
+        if (e) { pic = e.bytes; mime = e.mime }
+      }
       if (pic) {
-        const mime = pic[0] === 0xff && pic[1] === 0xd8 ? 'image/jpeg'
-          : pic[0] === 0x89 ? 'image/png'
-          : pic[0] === 0x47 ? 'image/gif'
-          : 'image/jpeg'
         t.artUrl = URL.createObjectURL(new Blob([pic.buffer as ArrayBuffer], { type: mime }))
       }
     } catch { /* no embedded art */ }
