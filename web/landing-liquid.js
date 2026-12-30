@@ -380,6 +380,14 @@
   }
   const useProg = (p) => gl.useProgram(p.p)
 
+  // theme palettes: 0 = blood, 1 = snow
+  const BLOOD_DYE = [0.30, 0.002, 0.025], SNOW_DYE = [0.92, 0.94, 1.0]
+  const lerp3 = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]
+  let snowMix = 0
+  let snowTarget = localStorage.getItem('rt-snow') === '1' ? 1 : 0
+  let fadeBoost = 0
+  const dyeCol = () => lerp3(BLOOD_DYE, SNOW_DYE, snowMix)
+
   // ================= obstacle mask (DOM rects -> uv space) =================
   const MASK_PAD = 5 // px of "wet rim" around each element
   // block elements mask as one box; text elements mask per rendered line
@@ -450,13 +458,7 @@
   }
 
   // oxblood dye
-  // theme palettes: 0 = blood, 1 = snow
-  const BLOOD_DYE = [0.30, 0.002, 0.025], SNOW_DYE = [0.92, 0.94, 1.0]
-  const lerp3 = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]
-  let snowMix = 0
-  let snowTarget = localStorage.getItem('rt-snow') === '1' ? 1 : 0
-  let fadeBoost = 0
-  const dyeCol = () => lerp3(BLOOD_DYE, SNOW_DYE, snowMix)
+
   const splatVel = (x, y, vx, vy, radius = 0.0022) =>
     splatField(vel, () => vi, x, y, vx, vy, 0, radius, simW / simH)
   const splatDye = (x, y, strength = 0.5, radius = 0.0034) =>
