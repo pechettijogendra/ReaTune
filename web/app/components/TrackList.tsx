@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import type { Track } from '../lib/types'
 import { motion } from 'motion/react'
+import { fallbackArt } from '../lib/art'
 
 interface Props {
   tracks: Track[]
@@ -47,7 +48,12 @@ export const TrackList = memo(function TrackList({ tracks, query, currentId, onP
           {t.artUrl ? (
             <img className="track-art" src={t.artUrl} alt="" draggable={false} />
           ) : (
-            <div className="track-art track-art-fallback" />
+            <div
+              className="track-art track-art-fallback"
+              style={{ background: fallbackArt(t.id).bg }}
+            >
+              <span>{(t.title[0] ?? '?').toUpperCase()}</span>
+            </div>
           )}
           <span className="track-title">{t.title}</span>
           <span className="track-dur">{fmtDur(t.duration)}</span>

@@ -90,8 +90,9 @@ export function initFx() {
   if (playBtn) {
     const pbIO = new MutationObserver(() => {
       animate(playBtn, {
-        scale: [1, 0.82, 1.08, 1],
-        duration: 380,
+        scale: [1, 0.8, 1.1, 1],
+        rotate: [0, -7, 5, 0],
+        duration: 420,
         ease: 'out(3)',
       })
     })

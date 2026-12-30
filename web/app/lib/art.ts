@@ -41,3 +41,17 @@ export async function dominantColor(url: string): Promise<string> {
     return fallback
   }
 }
+
+/** Deterministic pseudo-random gradient for tracks without album art. */
+export function fallbackArt(seed: string): { bg: string; fg: string } {
+  let h = 0
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0
+  const hue = h % 360
+  const sat = 52 + (h % 23)
+  const lig = 30 + ((h >> 8) % 14)
+  const h2 = (hue + 28 + (h % 17)) % 360
+  return {
+    bg: `linear-gradient(135deg, hsl(${hue} ${sat}% ${lig}%), hsl(${h2} ${sat - 8}% ${lig - 9}%))`,
+    fg: '#ffffff',
+  }
+}

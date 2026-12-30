@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { engine } from '../lib/engine'
+import { fallbackArt } from '../lib/art'
 import type { Track } from '../lib/types'
 
 interface Props {
@@ -22,7 +23,19 @@ export function NowPlaying({ track, playing, onToggle, onNext, onPrev, onSeek }:
   const [pos, setPos] = useState(0)
   const [dur, setDur] = useState(0)
   const barRef = useRef<HTMLDivElement>(null)
+  const volRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
+  const volDrag = useRef(false)
+  const [vol, setVol] = useState(engine.volume)
+
+  const setVolFromX = (clientX: number) => {
+    const el = volRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const v = Math.max(0, Math.min(1, (clientX - r.left) / r.width))
+    engine.setVolume(v)
+    setVol(v)
+  }
 
   // ~15 fps position refresh while playing
   useEffect(() => {
@@ -55,7 +68,12 @@ export function NowPlaying({ track, playing, onToggle, onNext, onPrev, onSeek }:
         {track?.artUrl ? (
           <img className="np-art" src={track.artUrl} alt="" />
         ) : (
-          <div className="np-art np-art-fallback" />
+          <div
+            className="np-art np-art-fallback"
+            style={{ background: track ? fallbackArt(track.id).bg : undefined }}
+          >
+            {track && <span>{(track.title[0] ?? '?').toUpperCase()}</span>}
+          </div>
         )}
         <div className="np-text">
           <div className="np-title">{track ? track.title : 'Nothing playing'}</div>
@@ -96,12 +114,16 @@ export function NowPlaying({ track, playing, onToggle, onNext, onPrev, onSeek }:
 
       <div className="np-vol">
         <span className="np-vol-lbl">VOL</span>
-        <input
-          className="vol"
-          type="range" min={0} max={1} step={0.01}
-          defaultValue={engine.volume}
-          onChange={e => engine.setVolume(Number(e.target.value))}
-        />
+        <div
+          ref={volRef}
+          className="vol-slider"
+          onPointerDown={e => { volDrag.current = true; volRef.current?.setPointerCapture(e.pointerId); setVolFromX(e.clientX) }}
+          onPointerMove={e => { if (volDrag.current) setVolFromX(e.clientX) }}
+          onPointerUp={() => { volDrag.current = false }}
+        >
+          <div className="vol-fill" style={{ width: `${vol * 100}%` }} />
+          <div className="vol-thumb" style={{ left: `${vol * 100}%` }} />
+        </div>
       </div>
     </footer>
   )
