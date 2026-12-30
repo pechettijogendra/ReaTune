@@ -191,9 +191,32 @@ export default function App() {
   const onSeek = useCallback((sec: number) => { void engine.seek(sec) }, [])
 
   const handleAddSpotify = useCallback(async () => {
-    const parsed = parseSpotifyUrl(spotifyUrl)
+    const raw = spotifyUrl.trim()
+    const parsed = parseSpotifyUrl(raw)
+
+    // direct audio file URL (mp3/flac/ogg/m4a/wav/aac)
+    if (!parsed && /\.(mp3|flac|ogg|m4a|wav|aac|opus)(\?|#|$)/i.test(raw)) {
+      const id = `url-${raw}`
+      if (tracks.some(t => t.id === id)) {
+        setStatus('Already in library')
+        setShowSpotifyInput(false); setSpotifyUrl('')
+        return
+      }
+      const name = decodeURIComponent(raw.split('/').pop()!.split('?')[0].replace(/\.[^.]+$/, '')) || 'Web track'
+      const t: Track = { id, title: name, relPath: 'Web / Direct link', url: raw }
+      setTracks(ts => [...ts, t])
+      setStatus(`Added "${name}"`)
+      void engine.decode(t).then(() => {
+        t.duration = t.buffer?.duration
+        setTracks(ts => [...ts])
+      }).catch(() => setStatus('Added, but audio could not be decoded (CORS?)'))
+      setShowSpotifyInput(false)
+      setSpotifyUrl('')
+      return
+    }
+
     if (!parsed) {
-      setStatus('Invalid Spotify URL')
+      setStatus('Invalid URL — use a Spotify link or direct audio file URL')
       return
     }
 
@@ -355,12 +378,12 @@ export default function App() {
             exit={{ opacity: 0, scale: 0.95 }}
           >
             <div className="spotify-modal-content">
-              <h3>Add Spotify Track</h3>
-              <p className="spotify-hint">Paste a Spotify track, album, or playlist URL</p>
+              <h3>Add Music</h3>
+              <p className="spotify-hint">Paste a Spotify track/album/playlist URL, or a direct audio file link (.mp3, .flac, .ogg…)</p>
               <input
                 className="spotify-input"
                 type="url"
-                placeholder="https://open.spotify.com/track/..."
+                placeholder="https://open.spotify.com/… or https://…/song.mp3"
                 value={spotifyUrl}
                 onChange={e => setSpotifyUrl(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') void handleAddSpotify() }}

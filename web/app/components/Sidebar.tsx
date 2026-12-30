@@ -46,9 +46,9 @@ export function Sidebar(p: Props) {
 
       {p.onAddSpotify && (
         <div className="add-folder">
-          <div className="add-label">Spotify</div>
+          <div className="add-label">Add Music</div>
           <button className="btn btn-ghost" onClick={p.onAddSpotify}>
-            Add Spotify link
+            Spotify / Audio URL
           </button>
         </div>
       )}
