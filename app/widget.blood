@@ -1,0 +1,132 @@
+namespace reatune
+
+/// Angular segments of the liquid blob.
+const SEGS: u64 = 48u64
+/// Envelope bands (matches REA_BANDS in the C shim).
+const NB: u64 = 24u64
+
+/// Band `band` (0..23) at normalized play position `pos` (0..1), linearly
+/// interpolated between envelope windows. `env` is the flat copy from
+/// `audio.envelope` (`wins * 24` floats).
+fn band_at(env: [f32], wins: u64, pos: f32, band: u64) -> f32 {
+    let total = env.len()
+    if total == 0u64 || wins == 0u64 { return 0.0 }
+    let pf = ui.clamp01(pos) * (wins.to_f32() - 1.0)
+    let w0 = pf.to_u64()
+    let frac = pf - w0.to_f32()
+    let w1 = if w0 + 1u64 < wins { w0 + 1u64 } else { w0 }
+    let i0 = w0 * NB + band
+    let i1 = w1 * NB + band
+    if i0 >= total || i1 >= total { return 0.0 }
+    env[i0] * (1.0 - frac) + env[i1] * frac
+}
+
+/// Smoothed band value for segment `i` of `SEGS`: maps angle to a log-frequency
+/// band and blends the two nearest bands for a liquid (non-staircase) edge.
+fn seg_value(env: [f32], wins: u64, pos: f32, i: u64, energy: f32) -> f32 {
+    let f = (i.to_f32() / SEGS.to_f32()) * NB.to_f32()
+    let b0 = std.num.min<u64>(f.to_u64(), NB - 1u64)
+    let b1 = std.num.min<u64>(b0 + 1u64, NB - 1u64)
+    let fr = f - b0.to_f32()
+    let v = band_at(env, wins, pos, b0) * (1.0 - fr) + band_at(env, wins, pos, b1) * fr
+    std.num.min<f32>(v * (0.55 + 0.9 * energy) + 0.10 * energy, 1.0)
+}
+
+/// Point on the blob at segment `i`: radius driven by the spectrum.
+fn blob_pt(cx: f32, cy: f32, r_base: f32, env: [f32], wins: u64, pos: f32, i: u64, energy: f32, pulse: f32) -> ui.canvas.Pt {
+    let ang = (i.to_f32() / SEGS.to_f32()) * motion.TAU - motion.TAU * 0.25
+    let v = seg_value(env, wins, pos, i, energy)
+    let r = r_base * (0.58 + 0.62 * v) * (1.0 + 0.10 * pulse)
+    ui.canvas.Pt.new(cx + std.f32.cos(ang) * r, cy + std.f32.sin(ang) * r)
+}
+
+/// Paints the glossy liquid widget: a spectrum-driven crimson blob with a
+/// specular gloss, progress ring, and frequency ticks. Runs every frame the
+/// widget window draws (~25 fps via the app's anim timer).
+pub fn widget_paint(mut c: ui.canvas.Ctx, t: ui.Time, env: [f32], wins: u64, pos: f32, accent: ui.Color, playing: bool) {
+    let w = c.bounds.w
+    let h = c.bounds.h
+    let cx = w * 0.5
+    let cy = h * 0.5
+    let r_base = std.num.min<f32>(w, h) * 0.34
+
+    // Instantaneous energy from the lowest bands drives pulse + gain.
+    let bass = (band_at(env, wins, pos, 0u64) + band_at(env, wins, pos, 1u64) + band_at(env, wins, pos, 2u64)) / 3.0
+    let energy = if playing { bass } else { 0.0 }
+    let pulse = energy * energy
+    let breathe = if playing { 1.0 } else { 1.0 + 0.04 * std.f32.sin((t.seconds() * 1.9).to_f32()) }
+
+    let center = ui.canvas.Pt.new(cx, cy)
+
+    // --- outer blob: fan of SEGS triangles, edge color follows the band ---
+    let deep = crimson_deep()
+    let glow = crimson_glow()
+    let core = ui.Color.srgb(40, 8, 14, 1.0)
+    let prev = blob_pt(cx, cy, r_base, env, wins, pos, SEGS - 1u64, energy, pulse * breathe)
+    let i: u64 = 0u64
+    while i < SEGS {
+        let cur = blob_pt(cx, cy, r_base, env, wins, pos, i, energy, pulse * breathe)
+        let v = seg_value(env, wins, pos, i, energy)
+        let edge = ui.Color.mix_srgb(deep, glow, std.num.min<f32>(v * 1.4, 1.0))
+        c.tri(center, prev, cur, core, ui.Color.mix_srgb(core, edge, 0.35), edge, 0u32)
+        prev = cur
+        i += 1u64
+    }
+
+    // --- inner liquid core: smaller, brighter, counter-phase wobble ---
+    let r2 = r_base * 0.62 * breathe
+    let prev2 = ui.canvas.Pt.new(cx + std.f32.cos(motion.TAU - 0.5) * r2 * (0.7 + 0.3 * energy), cy + std.f32.sin(motion.TAU - 0.5) * r2 * (0.7 + 0.3 * energy))
+    i = 0u64
+    while i < 32u64 {
+        let ang = (i.to_f32() / 32.0) * motion.TAU - 0.5
+        let wob = 0.75 + 0.25 * std.f32.sin((ang * 3.0 + t.seconds() * 0.8).to_f32())
+        let rr = r2 * wob * (1.0 + 0.15 * energy)
+        let cur = ui.canvas.Pt.new(cx + std.f32.cos(ang) * rr, cy + std.f32.sin(ang) * rr)
+        let k = 0.5 + 0.5 * std.f32.sin((ang * 2.0 - t.seconds() * 1.3).to_f32())
+        let ink = ui.Color.mix_srgb(accent.with_alpha(0.85), crimson_glow(), k * 0.6)
+        c.tri(center, prev2, cur, ink.with_alpha(0.30), ink.with_alpha(0.45), ink.with_alpha(0.60), 0u32)
+        prev2 = cur
+        i += 1u64
+    }
+
+    // --- specular gloss: soft white lens, upper-left, slowly orbiting ---
+    let ga = -motion.TAU * 0.30 + std.f32.sin((t.seconds() * 0.6).to_f32()) * 0.22
+    let gx = cx + std.f32.cos(ga) * r_base * 0.52
+    let gy = cy + std.f32.sin(ga) * r_base * 0.52
+    let gloss = ui.Color.srgb(255, 235, 240, 0.20)
+    let gc = ui.canvas.Pt.new(gx, gy)
+    let gi: u64 = 0u64
+    let gprev = ui.canvas.Pt.new(gx + r_base * 0.34, gy)
+    while gi < 10u64 {
+        let a0 = (gi.to_f32() / 10.0) * motion.TAU
+        let q1 = ui.canvas.Pt.new(gx + std.f32.cos(((gi + 1u64).to_f32() / 10.0) * motion.TAU) * r_base * 0.36, gy + std.f32.sin(((gi + 1u64).to_f32() / 10.0) * motion.TAU) * r_base * 0.20)
+        c.tri(gc, gprev, q1, gloss, gloss.with_alpha(0.10), gloss.with_alpha(0.02), 0u32)
+        gprev = q1
+        gi += 1u64
+    }
+
+    // --- progress ring + frequency ticks ---
+    let ring_r = r_base * 1.22
+    let ring = hairline_strong()
+    c.arc(center, ring_r, 0.0, motion.TAU, ui.canvas.StrokeStyle { width: 1.0, ink: ring })
+    if pos > 0.0 {
+        c.arc(center, ring_r, -motion.TAU * 0.25, -motion.TAU * 0.25 + ui.clamp01(pos) * motion.TAU,
+            ui.canvas.StrokeStyle { width: 2.0, ink: crimson_glow() })
+    }
+    let k: u64 = 0u64
+    while k < NB {
+        let ang = (k.to_f32() / NB.to_f32()) * motion.TAU - motion.TAU * 0.25
+        let v = band_at(env, wins, pos, k)
+        let len = 3.0 + v * 9.0 * (0.4 + 0.6 * energy + 0.4)
+        let r0 = ring_r + 4.0
+        let r1 = r0 + len
+        let ca = std.f32.cos(ang)
+        let sa = std.f32.sin(ang)
+        c.line(
+            ui.canvas.Pt.new(cx + ca * r0, cy + sa * r0),
+            ui.canvas.Pt.new(cx + ca * r1, cy + sa * r1),
+            ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.mix_srgb(crimson_dim(), glow, std.num.min<f32>(v * 1.6, 1.0)).with_alpha(0.8) },
+        )
+        k += 1u64
+    }
+}

@@ -1,0 +1,28 @@
+/* Component-level tokens — sizes and metrics that differ per component. */
+:root {
+  /* search field */
+  --search-height: 38px;
+  --search-max-width: 460px;
+
+  /* buttons */
+  --btn-padding-y: 10px;
+  --btn-padding-x: var(--sp-5);
+  --btn-radius: var(--r-full);
+
+  /* transport */
+  --tbtn-size: 40px;
+  --tbtn-play-size: 48px;
+
+  /* track rows */
+  --track-art-size: 46px;
+  --track-row-radius: var(--r-lg);
+  --track-row-pad-y: var(--sp-3);
+  --track-row-pad-x: var(--sp-4);
+
+  /* album art in nowbar */
+  --np-art-size: 56px;
+
+  /* panels */
+  --settings-width: 300px;
+  --modal-width: 420px;
+}

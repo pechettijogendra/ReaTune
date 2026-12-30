@@ -1,0 +1,95 @@
+namespace reatune
+
+/// Opaque handle to the miniaudio engine (`ReaTuneAudio *` in C).
+@repr(transparent)
+@derive(Copy)
+pub struct Audio {
+    priv raw: u64 = 0
+}
+
+/// The C functions in `native/reatune_audio.c` (miniaudio engine + spectral
+/// envelope analysis). `Audio` handles are plain pointers; `Option<Audio>`
+/// maps a possible NULL.
+extern service AudioSys {
+    fn audio_new() -> Option<Audio> = "rea_tune_audio_new"
+    fn audio_free(a: Audio) = "rea_tune_audio_free"
+    fn audio_load(a: Audio, path: std.ffi.CStr) -> i32 = "rea_tune_load"
+    fn audio_play(a: Audio, track: i32) = "rea_tune_play"
+    fn audio_pause(a: Audio) = "rea_tune_pause"
+    fn audio_resume(a: Audio) = "rea_tune_resume"
+    fn audio_stop(a: Audio) = "rea_tune_stop"
+    fn audio_seek_ms(a: Audio, ms: f64) = "rea_tune_seek_ms"
+    fn audio_pos_ms(a: Audio) -> f64 = "rea_tune_pos_ms"
+    fn audio_dur_ms(a: Audio, track: i32) -> f64 = "rea_tune_dur_ms"
+    fn audio_set_volume(a: Audio, v: f32) = "rea_tune_set_volume"
+    fn audio_get_volume(a: Audio) -> f32 = "rea_tune_get_volume"
+    fn audio_track_count(a: Audio) -> i32 = "rea_tune_track_count"
+    fn audio_current(a: Audio) -> i32 = "rea_tune_current"
+    fn audio_track_path(a: Audio, track: i32) -> std.ffi.CStr = "rea_tune_track_path"
+    fn audio_env_windows(a: Audio, track: i32) -> u32 = "rea_tune_env_windows"
+    fn audio_env_copy(a: Audio, track: i32, @ptr dst: [f32]) -> u32 = "rea_tune_env_copy"
+    fn audio_is_playing(a: Audio) -> i32 = "rea_tune_is_playing"
+}
+
+/// Spectral bands per envelope window (must match REA_BANDS in the C shim).
+pub const BANDS: u64 = 24
+
+/// One loaded track in the player library.
+pub struct Track {
+    /// Index into the audio engine's track table.
+    slot: i32 = -1
+    /// Display title (file stem for now; ID3 later).
+    title: str = ""
+    /// Full path for the audio engine.
+    path: str = ""
+    /// Duration in milliseconds, -1 unknown.
+    dur_ms: f64 = -1.0
+}
+
+/// Player transport state.
+@derive(Copy, Eq)
+pub enum Transport {
+    Stopped,
+    Playing,
+    Paused
+}
+
+/// Opens the audio engine. Returns `.None` when the device/engine can't start
+/// (e.g. no audio output). Caller keeps the handle for the session.
+pub fn engine_open() -> Option<Audio> needs { AudioSys } {
+    AudioSys.audio_new()
+}
+
+/// Loads `path` into the engine, returning its track slot or -1 on failure.
+/// `path` must not contain NUL (C string boundary).
+pub fn load_track(a: Audio, path: str) -> i32 needs { AudioSys } fails { std.Malformed } {
+    provide { std.mem.Arena } {
+        let cs = std.ffi.CStr.from_str(path)?
+        AudioSys.audio_load(a, cs)
+    }
+}
+
+/// Convenience wrappers used by the player.
+pub fn play(a: Audio, slot: i32) needs { AudioSys } { AudioSys.audio_play(a, slot) }
+pub fn pause(a: Audio) needs { AudioSys } { AudioSys.audio_pause(a) }
+pub fn resume(a: Audio) needs { AudioSys } { AudioSys.audio_resume(a) }
+pub fn stop(a: Audio) needs { AudioSys } { AudioSys.audio_stop(a) }
+pub fn seek_ms(a: Audio, ms: f64) needs { AudioSys } { AudioSys.audio_seek_ms(a, ms) }
+pub fn pos_ms(a: Audio) -> f64 needs { AudioSys } { AudioSys.audio_pos_ms(a) }
+pub fn dur_ms(a: Audio, slot: i32) -> f64 needs { AudioSys } { AudioSys.audio_dur_ms(a, slot) }
+pub fn set_volume(a: Audio, v: f32) needs { AudioSys } { AudioSys.audio_set_volume(a, v) }
+pub fn is_playing(a: Audio) -> bool needs { AudioSys } { AudioSys.audio_is_playing(a) != 0 }
+pub fn current_slot(a: Audio) -> i32 needs { AudioSys } { AudioSys.audio_current(a) }
+pub fn env_windows(a: Audio, slot: i32) -> u32 needs { AudioSys } { AudioSys.audio_env_windows(a, slot) }
+
+/// Copies the whole spectral envelope for engine `slot` into a flat Vec
+/// (`windows * BANDS` floats, band-major per window). Empty when the track
+/// has no analysis data.
+pub fn envelope(a: Audio, slot: i32) -> Vec<f32> needs { AudioSys } {
+    let wins = AudioSys.audio_env_windows(a, slot)
+    let n = wins.to_u64() * BANDS
+    if n == 0u64 { return [] }
+    let v: Vec<f32> = Vec.filled<f32>(n, 0.0)
+    let _ = AudioSys.audio_env_copy(a, slot, v.items.slice_mut(0u64, n))
+    v
+}

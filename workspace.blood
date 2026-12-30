@@ -1,0 +1,6 @@
+/// ReaTune workspace: the app plus vendored first-party packages (local
+/// checkout of github.com/anomalyco/blood pkg/, since `pkg add` git fetch is
+/// unavailable on this host).
+Workspace {
+    members: ["app", "pkg/**"]
+}

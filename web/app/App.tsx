@@ -1,0 +1,330 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Sidebar } from '@/components/Sidebar'
+import { TrackList } from '@/components/TrackList'
+import { NowPlaying } from '@/components/NowPlaying'
+import { LiquidWidget } from '@/components/LiquidWidget'
+import { engine } from '@/lib/engine'
+import { scanDirectory, loadRootHandle, saveRootHandle } from '@/lib/library'
+import { parseSpotifyUrl, searchItunes, fetchItunesArtwork, parseLocalTrackMetadata } from '@/lib/spotify'
+import { dominantColor } from '@/lib/art'
+import type { Track } from '@/lib/types'
+import type { FileSystemDirectoryHandle } from '@/lib/fs-types'
+import { motion, AnimatePresence } from 'motion/react'
+
+interface WidgetSettings {
+  beatStrength: number // 0 = subtle, 1 = moderate, 2 = intense
+  colorMode: number // 0 = album, 1 = liquid red, 2 = custom
+}
+
+function WidgetOverlay({ track, playing, onClose, settings }: { track: Track | null; playing: boolean; onClose: () => void; settings: WidgetSettings }) {
+  return (
+    <motion.div
+      className="widget"
+      drag
+      dragMomentum={false}
+      initial={{ opacity: 0, scale: 0.85 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.85 }}
+      transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+    >
+      <div className="widget-ring">
+        <LiquidWidget size={300} settings={settings} />
+        <button className="widget-close" onClick={onClose} title="Close widget">×</button>
+      </div>
+      <div className="widget-caption">
+        <span className="widget-title">{track ? track.title : 'ReaTune'}</span>
+        <span className="widget-sub">{playing ? '● live' : 'idle'}</span>
+      </div>
+    </motion.div>
+  )
+}
+
+export default function App() {
+  const [tracks, setTracks] = useState<Track[]>([])
+  const [current, setCurrent] = useState<Track | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [widgetOpen, setWidgetOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [hasRoot, setHasRoot] = useState(false)
+  const [widgetSettings, setWidgetSettings] = useState<WidgetSettings>({
+    beatStrength: 1,
+    colorMode: 0,
+  })
+  const [showSettings, setShowSettings] = useState(false)
+  const [showSpotifyInput, setShowSpotifyInput] = useState(false)
+  const [spotifyUrl, setSpotifyUrl] = useState('')
+  const rootRef = useRef<FileSystemDirectoryHandle | null>(null)
+  const listRef = useRef<Track[]>([])
+  listRef.current = tracks
+
+  // engine -> react bridge
+  useEffect(() => engine.subscribe(() => {
+    setPlaying(engine.playing)
+    setCurrent(engine.track)
+  }), [])
+
+  // auto-advance on natural end
+  useEffect(() => {
+    const onEnded = () => {
+      const list = listRef.current
+      const cur = engine.track
+      if (!cur || list.length === 0) return
+      const ix = list.findIndex(t => t.id === cur.id)
+      const nxt = list[(ix + 1) % list.length]
+      if (nxt) void playTrack(nxt)
+    }
+    window.addEventListener('reatune:ended', onEnded)
+    return () => window.removeEventListener('reatune:ended', onEnded)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const applyAccent = useCallback((t: Track | null) => {
+    if (t?.color) document.documentElement.style.setProperty('--accent', t.color)
+  }, [])
+
+  const playTrack = useCallback(async (t: Track) => {
+    setCurrent(t)
+    applyAccent(t)
+    try {
+      await engine.play(t)
+    } catch (e) {
+      console.error('play failed', e)
+      setStatus('Could not play track')
+    }
+  }, [applyAccent])
+
+  const enrichLocalTracks = useCallback(async (tracks: Track[]) => {
+    // Try to fetch iTunes metadata for tracks that have "Artist - Track" format
+    for (const track of tracks) {
+      if (track.artUrl) continue // already has art
+      const meta = parseLocalTrackMetadata(track.title)
+      if (meta.artist && meta.track) {
+        const itunes = await searchItunes(meta.artist, meta.track)
+        if (itunes) {
+          const art = await fetchItunesArtwork(itunes.artworkUrl600)
+          if (art) {
+            track.artUrl = art
+            track.color = await dominantColor(art)
+          }
+        }
+      }
+    }
+    setTracks([...tracks])
+  }, [])
+
+  const scan = useCallback(async (root: FileSystemDirectoryHandle) => {
+    rootRef.current = root
+    setHasRoot(true)
+    void saveRootHandle(root)
+    setStatus('Scanning…')
+    try {
+      const found = await scanDirectory(root)
+      setTracks(found)
+      setStatus(found.length ? `${found.length} tracks` : 'No audio files found')
+      // prefetch decode of first few for durations
+      for (const t of found.slice(0, 30)) {
+        void engine.decode(t).then(() => {
+          t.duration = t.buffer?.duration
+          setTracks(ts => [...ts])
+        }).catch(() => {})
+      }
+      // enrich with iTunes metadata for tracks with "Artist - Track" format
+      void enrichLocalTracks(found)
+    } catch (e) {
+      console.error(e)
+      setStatus('Scan failed')
+    }
+  }, [enrichLocalTracks])
+
+  const pickFolder = useCallback(async () => {
+    if (!window.showDirectoryPicker) {
+      setStatus('This browser does not support folder picking — use Chrome/Edge.')
+      return
+    }
+    try {
+      const root = await window.showDirectoryPicker({ mode: 'read' })
+      await scan(root)
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') console.error(e)
+    }
+  }, [scan])
+
+  // resume last library on mount (permission may already be granted)
+  useEffect(() => {
+    void (async () => {
+      const root = await loadRootHandle()
+      if (root) await scan(root)
+    })()
+  }, [scan])
+
+  // keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return
+      if (e.code === 'Space') { e.preventDefault(); engine.toggle() }
+      else if (e.code === 'ArrowRight' && engine.track?.buffer) void engine.seek(engine.position() + 5)
+      else if (e.code === 'ArrowLeft' && engine.track?.buffer) void engine.seek(engine.position() - 5)
+      else if (e.code === 'ArrowUp') engine.setVolume(engine.volume + 0.05)
+      else if (e.code === 'ArrowDown') engine.setVolume(engine.volume - 0.05)
+      else if (e.code === 'KeyN') stepTrack(1)
+      else if (e.code === 'KeyP') stepTrack(-1)
+      else if (e.code === 'KeyW') setWidgetOpen(w => !w)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const stepTrack = useCallback((dir: 1 | -1) => {
+    const list = listRef.current
+    if (!list.length) return
+    const ix = engine.track ? list.findIndex(t => t.id === engine.track!.id) : -1
+    const nxt = list[((ix < 0 ? (dir === 1 ? 0 : list.length - 1) : ix + dir) % list.length + list.length) % list.length]
+    void playTrack(nxt)
+  }, [playTrack])
+
+  const onSeek = useCallback((sec: number) => { void engine.seek(sec) }, [])
+
+  const handleAddSpotify = useCallback(async () => {
+    const parsed = parseSpotifyUrl(spotifyUrl)
+    if (!parsed) {
+      setStatus('Invalid Spotify URL')
+      return
+    }
+
+    // For now, we just extract metadata from the URL and add as a placeholder
+    // Real implementation would fetch from Spotify API (requires auth)
+    setStatus('Spotify integration: paste a Spotify track URL to get metadata')
+    setShowSpotifyInput(false)
+    setSpotifyUrl('')
+  }, [spotifyUrl])
+
+  return (
+    <div className="app">
+      <div className="aurora" aria-hidden="true" />
+      <div className="app-body">
+        <Sidebar
+          trackCount={tracks.length}
+          status={status}
+          widgetOpen={widgetOpen}
+          hasRoot={hasRoot}
+          onToggleWidget={() => setWidgetOpen(w => !w)}
+          onPickFolder={pickFolder}
+          onRescan={() => { if (rootRef.current) void scan(rootRef.current) }}
+          onAddSpotify={() => setShowSpotifyInput(true)}
+        />
+        <main className="main">
+          <div className="topbar">
+            <input
+              className="search"
+              placeholder="Search your library…"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+            />
+            <button className="settings-toggle" onClick={() => setShowSettings(s => !s)} title="Settings">
+              ⚙
+            </button>
+          </div>
+          <TrackList
+            tracks={tracks}
+            query={query}
+            currentId={current?.id ?? null}
+            onPlay={t => void playTrack(t)}
+          />
+        </main>
+      </div>
+      <NowPlaying
+        track={current}
+        playing={playing}
+        onToggle={() => engine.toggle()}
+        onNext={() => stepTrack(1)}
+        onPrev={() => stepTrack(-1)}
+        onSeek={onSeek}
+      />
+      <AnimatePresence>
+        {widgetOpen && (
+          <WidgetOverlay track={current} playing={playing} onClose={() => setWidgetOpen(false)} settings={widgetSettings} />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showSettings && (
+          <motion.div
+            className="settings-panel"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 20 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+          >
+            <div className="settings-header">
+              <h3>Settings</h3>
+              <button className="settings-close" onClick={() => setShowSettings(false)}>×</button>
+            </div>
+            <div className="settings-section">
+              <label className="settings-label">Beat Reaction</label>
+              <div className="settings-buttons">
+                {(['Subtle', 'Moderate', 'Intense'] as const).map((label, i) => (
+                  <button
+                    key={label}
+                    className={`settings-btn ${widgetSettings.beatStrength === i ? 'active' : ''}`}
+                    onClick={() => setWidgetSettings(s => ({ ...s, beatStrength: i }))}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="settings-section">
+              <label className="settings-label">Color Source</label>
+              <div className="settings-buttons">
+                {(['Album Art', 'Liquid Red', 'Custom'] as const).map((label, i) => (
+                  <button
+                    key={label}
+                    className={`settings-btn ${widgetSettings.colorMode === i ? 'active' : ''}`}
+                    onClick={() => setWidgetSettings(s => ({ ...s, colorMode: i }))}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {current?.color && (
+              <div className="settings-section">
+                <label className="settings-label">Current Album Color</label>
+                <div className="color-preview" style={{ backgroundColor: current.color }} />
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showSpotifyInput && (
+          <motion.div
+            className="spotify-modal"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+          >
+            <div className="spotify-modal-content">
+              <h3>Add Spotify Track</h3>
+              <p className="spotify-hint">Paste a Spotify track, album, or playlist URL</p>
+              <input
+                className="spotify-input"
+                type="url"
+                placeholder="https://open.spotify.com/track/..."
+                value={spotifyUrl}
+                onChange={e => setSpotifyUrl(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') void handleAddSpotify() }}
+              />
+              <div className="spotify-buttons">
+                <button className="btn btn-ghost" onClick={() => setShowSpotifyInput(false)}>Cancel</button>
+                <button className="btn btn-primary" onClick={() => void handleAddSpotify()}>Add</button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}

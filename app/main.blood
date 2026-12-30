@@ -1,0 +1,502 @@
+namespace reatune
+
+/// Runner window ids: the main player and the liquid desktop widget.
+enum Win { Main, Widget }
+
+/// All app messages. Windowless timer messages (`Tick`/`Anim`) and per-window
+/// UI messages share one update path; state lives in `App`.
+enum Msg {
+    /// ~50 ms while active: poll position, auto-advance, refresh widget.
+    Anim
+    /// Play the library track at index `ix`.
+    PlayAt { ix: u64 }
+    /// Play/pause the current track (or start the first track).
+    Toggle
+    /// Next / previous track (`dir` = +1 / -1).
+    Step { dir: i64 }
+    /// Seek the current track to `ms`.
+    SeekTo { ms: f64 }
+    /// Set volume 0..1.
+    VolumeTo { v: f32 }
+    /// Search query changed.
+    Query { text: str }
+    /// "Add folder" field changed / submitted.
+    AddPath { path: str }
+    /// Re-scan all roots.
+    Rescan
+    /// Show/hide the liquid widget window.
+    ToggleWidget
+}
+
+/// Root application state, mutated by `on` and read by both window draws.
+struct App {
+    /// miniaudio engine handle; `.None` when no audio device is available.
+    audio: Option<Audio> = .None
+    /// The music library (title-sorted).
+    tracks: Vec<Track> = []
+    /// Root folders that produced `tracks` (persisted).
+    roots: Vec<str> = []
+    /// Search query (lowercased compare in draw).
+    query: str = ""
+    /// "Add folder" field text.
+    add_path: str = ""
+    /// Index into `tracks` of the current track, -1 when none.
+    cur_ix: i64 = -1
+    /// Transport state.
+    playing: bool = false
+    /// Last polled position (ms).
+    pos_ms: f64 = 0.0
+    /// Current track duration (ms), -1 unknown.
+    dur_ms: f64 = -1.0
+    /// Master volume 0..1.
+    volume: f32 = 0.8
+    /// Whether the widget window is open.
+    widget: bool = false
+    /// Spectral envelope of the current track (windows * 24 floats).
+    env: Vec<f32> = []
+    /// Envelope window count for `env`.
+    env_wins: u32 = 0
+    /// Status line shown in the sidebar.
+    status: str = ""
+}
+
+// ---------------------------------------------------------------------------
+// player logic
+// ---------------------------------------------------------------------------
+
+/// Ensures `tracks[ix]` is decoded in the engine; returns its slot or -1.
+fn ensure_slot(mut s: App, ix: u64) -> i32 needs { AudioSys } {
+    if ix >= s.tracks.len() { return -1 }
+    if s.tracks[ix].slot >= 0 { return s.tracks[ix].slot }
+    let a = match s.audio { .Some(v) => v, .None => return -1 }
+    let path = s.tracks[ix].path.clone()
+    let slot = try { load_track(a, move path)? } catch { _ => -1 }
+    if slot >= 0 {
+        s.tracks[ix].slot = slot
+        s.tracks[ix].dur_ms = dur_ms(a, slot)
+    }
+    slot
+}
+
+/// Loads the spectral envelope for `slot` into `s.env`.
+fn load_env(mut s: App, slot: i32) needs { AudioSys } {
+    let a = match s.audio { .Some(v) => v, .None => return }
+    s.env = envelope(a, slot)
+    s.env_wins = env_windows(a, slot)
+}
+
+/// Plays library index `ix` (loads on demand, caches the envelope).
+fn play_ix(mut s: App, ix: u64) needs { AudioSys } {
+    if ix >= s.tracks.len() { return }
+    let slot = ensure_slot(mut s, ix)
+    if slot < 0 {
+        s.status = "Could not decode track"
+        return
+    }
+    let a = match s.audio { .Some(v) => v, .None => return }
+    if s.env_wins == 0 || s.cur_ix != ix.to_i64() {
+        load_env(mut s, slot)
+    }
+    play(a, slot)
+    s.cur_ix = ix.to_i64()
+    s.playing = true
+    s.pos_ms = 0.0
+    s.dur_ms = s.tracks[ix].dur_ms
+    s.status = ""
+}
+
+/// Steps to the next/previous track, wrapping around.
+fn step(mut s: App, dir: i64) needs { AudioSys } {
+    let n = s.tracks.len()
+    if n == 0u64 { return }
+    let nxt = if s.cur_ix < 0 {
+        if dir >= 0 { 0i64 } else { (n.to_i64() - 1i64) }
+    } else {
+        let m = n.to_i64()
+        ((s.cur_ix + dir) % m + m) % m
+    }
+    play_ix(mut s, nxt.to_u64())
+}
+
+/// Periodic poll: refresh position, detect natural end, auto-advance.
+fn poll(mut s: App) needs { AudioSys } {
+    let a = match s.audio { .Some(v) => v, .None => return }
+    if s.cur_ix < 0 { return }
+    let slot = s.tracks[s.cur_ix.to_u64()].slot
+    if slot < 0 { return }
+    if s.playing {
+        s.pos_ms = pos_ms(a)
+        let ended = if s.dur_ms > 0.0 {
+            s.pos_ms >= s.dur_ms - 300.0
+        } else {
+            !is_playing(a) && s.pos_ms >= 0.0
+        }
+        if ended {
+            step(mut s, 1i64)
+        } else if !is_playing(a) && s.pos_ms >= 0.0 {
+            // Stopped without reaching the end (device lost, etc).
+            s.playing = false
+        }
+    }
+}
+
+/// Rebuilds `tracks` from `roots`, reopens the engine, persists roots.
+fn rescan(mut s: App) needs { AudioSys, std.sys.Fs, std.sys.Env } {
+    s.status = "Scanning…"
+    let found = scan_roots(s.roots.clone())
+    // Drop the old engine so stale decoded sounds don't accumulate.
+    if move s.audio is .Some(old) {
+        AudioSys.audio_free(old)
+        s.audio = .None
+    }
+    s.audio = engine_open()
+    if s.audio.is_none() {
+        s.status = "No audio device"
+    }
+    s.tracks = found
+    s.cur_ix = -1
+    s.playing = false
+    s.pos_ms = 0.0
+    s.dur_ms = -1.0
+    s.env = []
+    s.env_wins = 0
+    if s.audio.is_some() {
+        set_volume(match s.audio { .Some(v) => v, .None => return }, s.volume)
+    }
+    s.status = "${s.tracks.len()} tracks"
+    save_library(s.roots.clone())
+}
+
+/// Message handler shared by both windows and windowless timers.
+fn app_on(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { AudioSys, std.sys.Fs, std.sys.Env } {
+    match move msg {
+        .Anim => poll(mut s)
+        .PlayAt { ix } => play_ix(mut s, ix)
+        .Toggle => {
+            let a = match s.audio { .Some(v) => v, .None => return move cmds }
+            if s.playing {
+                pause(a)
+                s.playing = false
+            } else if s.cur_ix >= 0 {
+                resume(a)
+                s.playing = true
+            } else {
+                play_ix(mut s, 0u64)
+            }
+        }
+        .Step { dir } => step(mut s, dir)
+        .SeekTo { ms } => {
+            let a = match s.audio { .Some(v) => v, .None => return move cmds }
+            if s.cur_ix >= 0 {
+                seek_ms(a, ms)
+                s.pos_ms = ms
+            }
+        }
+        .VolumeTo { v } => {
+            s.volume = ui.clamp01(v)
+            if move s.audio is .Some(a) { set_volume(a, s.volume) }
+        }
+        .Query { text } => s.query = move text
+        .AddPath { path } => {
+            let p = path.trim()
+            if p.len() > 0u64 && std.sys.Fs.exists(p) && !roots_has(s.roots, p) {
+                s.roots.push(p.to_owned())
+                rescan(mut s)
+            }
+        }
+        .Rescan => rescan(mut s)
+        .ToggleWidget => s.widget = !s.widget
+    }
+    move cmds
+}
+
+fn roots_has(roots: Vec<str>, p: str) -> bool {
+    for r in roots {
+        if r == p { return true }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// drawing
+// ---------------------------------------------------------------------------
+
+/// The R-play logo mark: crimson disc with a white play triangle.
+fn paint_logo(mut c: ui.canvas.Ctx) {
+    let cx = c.bounds.w * 0.5
+    let cy = c.bounds.h * 0.5
+    let r = std.num.min<f32>(c.bounds.w, c.bounds.h) * 0.5
+    let ctr = ui.canvas.Pt.new(cx, cy)
+    // disc: two-tone fan (crimson -> deep) with a glossy cap
+    let lite = ui.Color.srgb(255, 70, 100, 1.0)
+    let deep = crimson_deep()
+    let prev = ui.canvas.Pt.new(cx, cy - r)
+    let i: u64 = 0u64
+    while i < 24u64 {
+        let a0 = (i.to_f32() / 24.0) * motion.TAU
+        let a1 = ((i + 1u64).to_f32() / 24.0) * motion.TAU
+        let p0 = ui.canvas.Pt.new(cx + std.f32.cos(a0) * r, cy + std.f32.sin(a0) * r)
+        let p1 = ui.canvas.Pt.new(cx + std.f32.cos(a1) * r, cy + std.f32.sin(a1) * r)
+        let up = if std.f32.sin((a0 + a1) * 0.5) < 0.0 { lite } else { deep }
+        c.tri(ctr, prev, p1, deep, up, up, 0u32)
+        prev = p1
+        i += 1u64
+    }
+    // gloss cap
+    c.tri(ctr, ui.canvas.Pt.new(cx - r * 0.7, cy - r * 0.55), ui.canvas.Pt.new(cx + r * 0.1, cy - r * 0.75),
+        ui.Color.srgb(255, 255, 255, 0.28), ui.Color.srgb(255, 255, 255, 0.28), ui.Color.srgb(255, 255, 255, 0.05), 0u32)
+    // play triangle
+    let tx = cx - r * 0.05
+    let s = r * 0.52
+    c.tri_solid(
+        ui.canvas.Pt.new(tx - s * 0.55, cy - s * 0.75),
+        ui.canvas.Pt.new(tx - s * 0.55, cy + s * 0.75),
+        ui.canvas.Pt.new(tx + s * 0.8, cy),
+        ui.Color.srgb(255, 244, 247, 1.0), 0u32,
+    )
+}
+
+/// Formats milliseconds as `m:ss` (or `h:mm:ss` past an hour).
+fn fmt_ms(ms: f64) -> str {
+    if ms < 0.0 { return "--:--" }
+    let total = ms.to_u64() / 1000u64
+    let s = total % 60u64
+    let m = (total / 60u64) % 60u64
+    let h = total / 3600u64
+    let ss = if s < 10u64 { "0${s}" } else { "${s}" }
+    let mm = if m < 10u64 { "0${m}" } else { "${m}" }
+    if h > 0u64 {
+        let hh = "${h}"
+        "${hh}:${mm}:${ss}"
+    } else {
+        "${mm}:${ss}"
+    }
+}
+
+/// Sidebar: logo, nav, widget toggle, add-folder field, status.
+fn draw_sidebar(s: App, mut v: ui.View<Msg>) {
+    let side_st = v.style(ui.Style { bg: .Some(panel()), pad: ui.Insets.all(18.0) })
+    v.col("side", ui.Box { w: .Fixed { pt: 216.0 }, h: .Fill, gap: 16.0, style: side_st }, |mut v| {
+        // logo + wordmark
+        v.row("brand", ui.Box { gap: 10.0, align: .Center }, |mut v| {
+            v.canvas("logo", ui.Size { w: 34.0, h: 34.0 }, |mut c, _t| { paint_logo(mut c) })
+            let brand_st = v.style(ui.Style { color: .Some(text()), font: font_display(19.0) })
+            v.text("name", "ReaTune", brand_st)
+        })
+
+        let nav_st = v.style(ui.Style {
+            bg: .Some(raised()), color: .Some(text()),
+            radius: 8.0, pad: ui.Insets.all(10.0),
+        })
+        v.col("nav", ui.Box { gap: 6.0 }, |mut v| {
+            v.text("navlib", "  Library", nav_st)
+        })
+
+        // widget toggle
+        let wst = if s.widget {
+            ui.kit.ButtonStyle { kind: .Primary, size: .Md }
+        } else {
+            ui.kit.ButtonStyle { kind: .Secondary, size: .Md }
+        }
+        ui.kit.button(mut v, "widget", "Liquid widget", wst, .Dark, Msg.ToggleWidget)
+
+        v.spacer("gap1", .Fill)
+
+        // add folder
+        let dim = v.style(ui.Style { color: .Some(text_dim()), font: font_body(11.0) })
+        v.text("addlbl", "Add music folder", dim)
+        v.field("addpath", "C:\\Music", s.add_path.clone(), ui.FieldSpec {}, |move t| Msg.AddPath { path: t })
+        ui.kit.button(mut v, "rescan", "Rescan library", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, .Dark, Msg.Rescan)
+
+        v.spacer("gap2", .Fill)
+        let st_st = v.style(ui.Style { color: .Some(text_faint()), font: font_body(11.0) })
+        v.text("status", s.status.clone(), st_st)
+    })
+}
+
+/// One track row inside the library list.
+fn draw_track_row(s: App, ix: u64, mut v: ui.View<Msg>) {
+    let t = s.tracks[ix]
+    let is_cur = s.cur_ix == ix.to_i64()
+    let row_st = v.style(ui.Style {
+        bg: .Some(if is_cur { crimson_dim() } else { ui.Color.clear() }),
+        hover_bg: .Some(overlay()),
+        color: .Some(text()),
+        radius: 8.0,
+        pad: ui.Insets { left: 12.0, top: 8.0, right: 12.0, bottom: 8.0, specified: true },
+        ..ui.Style {}
+    })
+    v.row_at("t", ix, ui.Box { w: .Fill, h: .Fixed { pt: 42.0 }, gap: 12.0, style: row_st }, |mut v| {
+        let idx_st = v.style(ui.Style { color: .Some(text_faint()), font: font_body(12.0) })
+        let num = "${ix + 1u64}"
+        v.text("ix", num, idx_st)
+        let title_st = v.style(ui.Style { color: .Some(text()), font: font_body(13.0) })
+        v.text("title", t.title.clone(), title_st)
+        v.spacer("sp", .Fill)
+        let dur_st = v.style(ui.Style { color: .Some(text_dim()), font: font_body(12.0) })
+        v.text("dur", fmt_ms(t.dur_ms), dur_st)
+        v.on_click(Msg.PlayAt { ix })
+    })
+}
+
+/// Library list with live search filtering.
+fn draw_library(s: App, mut v: ui.View<Msg>) {
+    let list_st = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+    v.scroll("lib", ui.Box { w: .Fill, h: .Fill, style: list_st }, |mut v| {
+        v.col("rows", ui.Box { w: .Fill, gap: 4.0, pad: ui.Insets.all(8.0) }, |mut v| {
+            let shown: u64 = 0u64
+            let ix: u64 = 0u64
+            while ix < s.tracks.len() {
+                let t = s.tracks[ix]
+                if s.query.len() == 0u64 || contains_ci(t.title, s.query) || contains_ci(t.path, s.query) {
+                    draw_track_row(s, ix, mut v)
+                    shown += 1u64
+                }
+                ix += 1u64
+            }
+            if shown == 0u64 {
+                let dim = v.style(ui.Style { color: .Some(text_dim()), font: font_body(14.0), pad: ui.Insets.all(24.0) })
+                let msg = if s.tracks.len() == 0u64 { "No music found — add a folder in the sidebar" } else { "No matches" }
+                v.text("empty", msg, dim)
+            }
+        })
+    })
+}
+
+/// Bottom now-playing bar: transport, title, progress, volume.
+fn draw_nowbar(s: App, mut v: ui.View<Msg>) {
+    let bar_st = v.style(ui.Style {
+        bg: .Some(panel()),
+        border_w: 1.0,
+        border: .Some(hairline()),
+        pad: ui.Insets { left: 20.0, top: 12.0, right: 20.0, bottom: 12.0, specified: true },
+    })
+    v.row("nowbar", ui.Box { w: .Fill, h: .Fixed { pt: 92.0 }, gap: 16.0, align: .Center, style: bar_st }, |mut v| {
+        // transport buttons
+        let bspec = ui.kit.ButtonStyle { kind: .Secondary, size: .Md }
+        ui.kit.button(mut v, "prev", "|<", bspec, .Dark, Msg.Step { dir: -1i64 })
+        let play_label = if s.playing { "||" } else { ">" }
+        ui.kit.button(mut v, "play", play_label, ui.kit.ButtonStyle { kind: .Primary, size: .Lg }, .Dark, Msg.Toggle)
+        ui.kit.button(mut v, "next", ">|", bspec, .Dark, Msg.Step { dir: 1i64 })
+
+        // title + progress
+        v.col("np", ui.Box { w: .Fill, gap: 6.0 }, |mut v| {
+            let has = s.cur_ix >= 0 && (s.cur_ix.to_u64()) < s.tracks.len()
+            let title = if has { s.tracks[s.cur_ix.to_u64()].title.clone() } else { "Nothing playing".to_owned() }
+            let tt = v.style(ui.Style { color: .Some(if has { text() } else { text_faint() }), font: font_strong(13.0) })
+            v.text("np-title", title, tt)
+            if s.dur_ms > 0.0 {
+                let pspec = ui.kit.SliderSpec { min: 0.0, max: s.dur_ms.to_f32(), width: 560.0 }
+                ui.kit.slider(mut v, "seek", "Seek", s.pos_ms.to_f32(), pspec, .Dark, |ms| Msg.SeekTo { ms: ms.to_f64() })
+            } else {
+                let bar = v.style(ui.Style { bg: .Some(raised()), radius: 3.0, h: 4.0 })
+                v.rect("seek-empty", ui.Box { w: .Fill, h: .Fixed { pt: 4.0 }, style: bar })
+            }
+        })
+
+        // times
+        v.col("times", ui.Box { gap: 2.0, align: .End }, |mut v| {
+            let dt = v.style(ui.Style { color: .Some(text_dim()), font: font_body(11.0) })
+            v.text("t-pos", fmt_ms(s.pos_ms), dt)
+            v.text("t-dur", fmt_ms(s.dur_ms), dt)
+        })
+
+        // volume
+        v.col("vol", ui.Box { gap: 2.0 }, |mut v| {
+            let vt = v.style(ui.Style { color: .Some(text_dim()), font: font_body(10.0) })
+            v.text("vol-lbl", "VOL", vt)
+            ui.kit.slider(mut v, "vol", "Volume", s.volume, ui.kit.SliderSpec { width: 100.0 }, .Dark, |x| Msg.VolumeTo { v: x })
+        })
+    })
+}
+
+/// Top bar: search field + rescan.
+fn draw_topbar(s: App, mut v: ui.View<Msg>) {
+    let st = v.style(ui.Style { bg: .Some(panel()), pad: ui.Insets { left: 20.0, top: 12.0, right: 20.0, bottom: 12.0, specified: true } })
+    v.row("topbar", ui.Box { w: .Fill, h: .Fixed { pt: 60.0 }, gap: 12.0, align: .Center, style: st }, |mut v| {
+        v.field("search", "Search your library…", s.query.clone(), ui.FieldSpec {}, |move t| Msg.Query { text: t })
+        ui.kit.button(mut v, "rescan2", "Rescan", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, .Dark, Msg.Rescan)
+    })
+}
+
+/// Main window layout.
+fn draw_main(s: App, mut v: ui.View<Msg>) {
+    let root_st = v.style(ui.Style { bg: .Some(bg()) })
+    v.col("root", ui.Box { w: .Fill, h: .Fill, style: root_st }, |mut v| {
+        v.row("body", ui.Box { w: .Fill, h: .Fill }, |mut v| {
+            draw_sidebar(s, mut v)
+            v.col("main", ui.Box { w: .Fill, h: .Fill }, |mut v| {
+                draw_topbar(s, mut v)
+                draw_library(s, mut v)
+                draw_nowbar(s, mut v)
+            })
+        })
+    })
+}
+
+/// Widget window: transparent-ish dark backdrop + the liquid painter.
+fn draw_widget(s: App, mut v: ui.View<Msg>) {
+    let root_st = v.style(ui.Style { bg: .Some(bg()) })
+    v.col("wroot", ui.Box { w: .Fill, h: .Fill, style: root_st }, |mut v| {
+        let envv = s.env.view_of()
+        let wins = s.env_wins.to_u64()
+        let posf = if s.dur_ms > 0.0 { (s.pos_ms / s.dur_ms).to_f32() } else { 0.0 }
+        let acc = accent(crimson())
+        let playing = s.playing
+        v.canvas("liquid", ui.Size { w: 296.0, h: 296.0 }, move |mut c, t| {
+            widget_paint(mut c, t, envv, wins, posf, acc, playing)
+        })
+    })
+}
+
+/// Routes a draw call to the right window.
+fn app_draw(w: Win, s: App, mut v: ui.View<Msg>) {
+    match w {
+        .Main => draw_main(s, mut v)
+        .Widget => draw_widget(s, mut v)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// entry point
+// ---------------------------------------------------------------------------
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, AudioSys } {
+        // Seed the library: persisted roots, else the default Music/Downloads.
+        let roots = load_saved_dirs()
+        if roots.len() == 0u64 { roots = default_roots() }
+        let audio = engine_open()
+        let app = App { audio, roots: move roots }
+        app.tracks = scan_roots(app.roots.clone())
+        app.status = "${app.tracks.len()} tracks"
+        if move app.audio is .Some(a) { set_volume(a, app.volume) }
+
+        let r = ui.app.Runner.open<Win, Msg>()
+        defer r.close()
+
+        while r.next(
+            mut app,
+            { s, mut sh => {
+                sh.window(.Main, "ReaTune", 1120.0, 720.0)
+                if s.widget {
+                    sh.window_with(.Widget, "ReaTune", ui.app.WindowSpec {
+                        kind: .FloatingPanel {
+                            size: ui.Size { w: 320.0, h: 320.0 },
+                            focus: .NonActivating,
+                            close: .Hide,
+                        },
+                        ..ui.app.WindowSpec.standard(320.0, 320.0)
+                    })
+                }
+                // ~20 fps poll while music plays or the widget breathes.
+                if s.playing || s.widget {
+                    sh.every("anim", std.time.millis(50), Msg.Anim)
+                }
+            } },
+            { w, s, mut v => { app_draw(w, s, mut v) } },
+            { mut s, move msg, mut cmds => { app_on(mut s, move msg, mut cmds) } },
+        ) {}
+        0u8
+    }
+}

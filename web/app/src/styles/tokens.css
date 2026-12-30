@@ -1,0 +1,151 @@
+/* ReaTune liquid-glass tokens — black + blood crimson.
+   Based on ui-ux-pro-max (3-layer tokens) + Apple Liquid Glass principles:
+   glass is the navigation layer only; content stays primary.
+   sRGB only. */
+:root {
+  /* ---- primitive: crimson ramp ---- */
+  --p-crimson-50:  #fff1f3;
+  --p-crimson-100: #ffe0e5;
+  --p-crimson-200: #ffc2cc;
+  --p-crimson-300: #ff94a6;
+  --p-crimson-400: #ff3058;
+  --p-crimson-500: #ff1050;
+  --p-crimson-600: #e0112f;
+  --p-crimson-700: #c00a24;
+  --p-crimson-800: #9f081d;
+  --p-crimson-900: #7a0616;
+  --p-crimson-950: #3d0810;
+
+  /* ---- primitive: ink ramp ---- */
+  --p-ink-950: #030203;
+  --p-ink-900: #070508;
+  --p-ink-850: #0a0609;
+  --p-ink-800: #0e090d;
+  --p-ink-700: #140d12;
+  --p-ink-600: #1c1218;
+
+  /* ---- primitive: white alphas ---- */
+  --w-95: rgba(255, 255, 255, 0.95);
+  --w-85: rgba(255, 255, 255, 0.85);
+  --w-70: rgba(255, 255, 255, 0.70);
+  --w-55: rgba(255, 255, 255, 0.55);
+  --w-40: rgba(255, 255, 255, 0.40);
+  --w-28: rgba(255, 255, 255, 0.28);
+  --w-16: rgba(255, 255, 255, 0.16);
+  --w-10: rgba(255, 255, 255, 0.10);
+  --w-06: rgba(255, 255, 255, 0.06);
+  --w-03: rgba(255, 255, 255, 0.03);
+
+  /* ---- semantic: surfaces ---- */
+  --color-background: var(--p-ink-950);
+  --color-canvas: var(--p-ink-900);
+  --color-surface: var(--p-ink-800);
+  --color-surface-raised: var(--p-ink-700);
+  --color-surface-overlay: var(--p-ink-600);
+
+  /* ---- semantic: text ---- */
+  --color-foreground: var(--w-95);
+  --color-foreground-secondary: var(--w-70);
+  --color-foreground-muted: var(--w-55);
+  --color-foreground-faint: var(--w-28);
+
+  /* ---- semantic: brand ---- */
+  --color-primary: var(--p-crimson-600);
+  --color-primary-bright: var(--p-crimson-500);
+  --color-primary-deep: var(--p-crimson-800);
+  --color-accent: var(--p-crimson-400);
+  --color-accent-soft: var(--p-crimson-300);
+
+  /* album accent (dynamic, set from JS) */
+  --accent: var(--p-crimson-600);
+
+  /* ---- semantic: lines ---- */
+  --color-border: var(--w-10);
+  --color-border-strong: var(--w-16);
+  --color-border-focus: var(--p-crimson-500);
+
+  /* ---- liquid glass materials ----
+     regular: navigation chrome (blur + saturate + specular edge)
+     clear:   small floating controls (high transparency, bright fg)
+     specular: top-edge highlight that makes glass read as glass */
+  --glass-regular-bg: rgba(10, 6, 9, 0.55);
+  --glass-regular-bg-strong: rgba(10, 6, 9, 0.72);
+  --glass-clear-bg: rgba(14, 9, 13, 0.28);
+  --glass-tinted-bg: rgba(224, 17, 47, 0.16);
+
+  --glass-border: var(--w-10);
+  --glass-border-strong: var(--w-16);
+  --glass-specular: linear-gradient(180deg, var(--w-16) 0%, var(--w-06) 40%, transparent 100%);
+  --glass-specular-strong: linear-gradient(180deg, var(--w-28) 0%, var(--w-06) 35%, transparent 100%);
+
+  --glass-blur: blur(24px) saturate(1.7);
+  --glass-blur-strong: blur(32px) saturate(1.8);
+  --glass-blur-clear: blur(16px) saturate(1.5);
+
+  --glass-shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  --glass-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.6);
+  --glass-shadow-glow: 0 0 40px rgba(224, 17, 47, 0.35);
+
+  /* ---- typography ---- */
+  --font-display: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  --font-body: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 18px;
+  --fs-2xl: 24px;
+  --fs-3xl: 32px;
+
+  --fw-normal: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-extrabold: 800;
+
+  --lh-tight: 1.2;
+  --lh-normal: 1.5;
+  --lh-relaxed: 1.7;
+
+  --ls-tight: -0.02em;
+  --ls-normal: 0;
+  --ls-wide: 0.06em;
+  --ls-wider: 0.12em;
+
+  /* ---- spacing ---- */
+  --sp-1: 4px;   --sp-2: 8px;   --sp-3: 12px;  --sp-4: 16px;
+  --sp-5: 20px;  --sp-6: 24px;  --sp-8: 32px;  --sp-10: 40px;
+  --sp-12: 48px; --sp-16: 64px; --sp-20: 80px; --sp-24: 96px;
+
+  /* ---- radii (concentric: inner = outer - padding) ---- */
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-2xl: 24px;
+  --r-full: 9999px;
+
+  /* ---- layout ---- */
+  --sidebar-w: 244px;
+  --nowbar-h: 96px;
+  --topbar-h: 64px;
+  --widget-size: 320px;
+
+  /* ---- motion ---- */
+  --dur-fast: 150ms;
+  --dur-med: 250ms;
+  --dur-slow: 400ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* ---- z-index ---- */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-overlay: 40;
+  --z-modal: 100;
+  --z-toast: 200;
+}

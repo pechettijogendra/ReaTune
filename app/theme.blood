@@ -1,0 +1,51 @@
+namespace reatune
+
+// ReaTune design tokens: minimal premium black + blood crimson.
+// All colors are sRGB; the renderer stores linear internally.
+
+// --- surfaces (deepest -> raised) ---
+pub fn bg() -> ui.Color { ui.Color.srgb(7, 5, 8, 1.0) }
+pub fn panel() -> ui.Color { ui.Color.srgb(13, 8, 11, 1.0) }
+pub fn raised() -> ui.Color { ui.Color.srgb(24, 13, 17, 1.0) }
+pub fn overlay() -> ui.Color { ui.Color.srgb(34, 18, 23, 1.0) }
+
+// --- brand crimson ramp ---
+pub fn crimson() -> ui.Color { ui.Color.srgb(224, 17, 47, 1.0) }     // primary accent
+pub fn crimson_deep() -> ui.Color { ui.Color.srgb(120, 8, 26, 1.0) } // deep blood
+pub fn crimson_glow() -> ui.Color { ui.Color.srgb(255, 64, 96, 1.0) }
+pub fn crimson_dim() -> ui.Color { ui.Color.srgb(90, 12, 24, 1.0) }
+
+// --- text ---
+pub fn text() -> ui.Color { ui.Color.srgb(245, 233, 236, 1.0) }
+pub fn text_dim() -> ui.Color { ui.Color.srgb(160, 120, 130, 1.0) }
+pub fn text_faint() -> ui.Color { ui.Color.srgb(110, 84, 92, 1.0) }
+
+// --- lines / states ---
+pub fn hairline() -> ui.Color { ui.Color.srgb(255, 255, 255, 0.07) }
+pub fn hairline_strong() -> ui.Color { ui.Color.srgb(255, 255, 255, 0.14) }
+pub fn danger() -> ui.Color { ui.Color.srgb(255, 80, 80, 1.0) }
+
+/// Dynamic accent: crimson by default, tinted toward the album's dominant color.
+pub fn accent(album: ui.Color) -> ui.Color {
+    ui.Color.mix_srgb(crimson(), album, 0.55)
+}
+
+/// Shared text styles.
+pub fn font_display(sz: f32) -> ui.Font { ui.Font.sized(sz, ui.FACE_SEMIBOLD) }
+pub fn font_body(sz: f32) -> ui.Font { ui.Font.sized(sz, ui.FACE_REGULAR) }
+pub fn font_strong(sz: f32) -> ui.Font { ui.Font.sized(sz, ui.FACE_SEMIBOLD) }
+
+/// Card / row surface style.
+pub fn card() -> ui.Style {
+    ui.Style {
+        bg: .Some(raised()),
+        radius: 10.0,
+        pad: ui.Insets.all(12.0),
+        ..ui.Style {}
+    }
+}
+
+/// Sidebar / panel surface.
+pub fn panel_style() -> ui.Style {
+    ui.Style { bg: .Some(panel()), ..ui.Style {} }
+}

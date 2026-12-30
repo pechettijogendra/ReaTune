@@ -1,0 +1,155 @@
+/* Liquid-glass material classes — navigation layer only.
+   regular = nav chrome · clear = small floating controls ·
+   tinted = semantic primary · specular = top-edge highlight. */
+
+/* ---- glass regular (sidebars, bars, panels) ---- */
+.glass {
+  background: var(--glass-regular-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  position: relative;
+}
+
+.glass::before {
+  /* specular top edge — the "glass" tell */
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-specular);
+  pointer-events: none;
+}
+
+.glass-strong {
+  background: var(--glass-regular-bg-strong);
+  border: 1px solid var(--glass-border-strong);
+  backdrop-filter: var(--glass-blur-strong);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+}
+
+/* ---- glass clear (small floating controls over content) ---- */
+.glass-clear {
+  background: var(--glass-clear-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--glass-blur-clear);
+  -webkit-backdrop-filter: var(--glass-blur-clear);
+}
+
+/* ---- glass tinted (primary actions only) ---- */
+.glass-tinted {
+  background: var(--glass-tinted-bg);
+  border: 1px solid rgba(255, 48, 88, 0.35);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+/* ---- float: detached control floating over content ---- */
+.float-control {
+  position: relative;
+}
+.float-control::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--glass-shadow-sm);
+  pointer-events: none;
+}
+
+/* ---- liquid gloss sheen (subtle animated highlight sweep) ---- */
+.liquid-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.liquid-sheen::after {
+  content: '';
+  position: absolute;
+  top: -60%;
+  left: -80%;
+  width: 60%;
+  height: 220%;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.08) 50%, transparent 70%);
+  transform: rotate(12deg);
+  pointer-events: none;
+}
+
+/* ---- ambient aurora backdrop — gives glass something to refract ---- */
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-base);
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 60% at 75% 15%, rgba(224, 17, 47, 0.14) 0%, transparent 60%),
+    radial-gradient(ellipse 70% 55% at 15% 85%, rgba(122, 6, 22, 0.18) 0%, transparent 65%),
+    radial-gradient(ellipse 50% 40% at 50% 50%, rgba(159, 8, 29, 0.08) 0%, transparent 70%),
+    var(--color-background);
+}
+
+.aurora::before,
+.aurora::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.5;
+}
+
+.aurora::before {
+  width: 480px;
+  height: 480px;
+  top: -10%;
+  right: -5%;
+  background: radial-gradient(circle, rgba(255, 48, 88, 0.20) 0%, transparent 65%);
+  animation: aurora-drift-1 22s ease-in-out infinite alternate;
+}
+
+.aurora::after {
+  width: 420px;
+  height: 420px;
+  bottom: -12%;
+  left: -6%;
+  background: radial-gradient(circle, rgba(192, 10, 36, 0.18) 0%, transparent 65%);
+  animation: aurora-drift-2 28s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-drift-1 {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(-60px, 40px) scale(1.12); }
+  100% { transform: translate(30px, -30px) scale(0.95); }
+}
+
+@keyframes aurora-drift-2 {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(50px, -50px) scale(1.08); }
+  100% { transform: translate(-40px, 20px) scale(1.02); }
+}
+
+/* ---- text treatments ---- */
+.text-display {
+  font-family: var(--font-display);
+  letter-spacing: var(--ls-tight);
+  font-weight: var(--fw-bold);
+}
+
+.text-glow-crimson {
+  text-shadow: 0 0 24px rgba(224, 17, 47, 0.45);
+}
+
+/* ---- focus ring (accessibility) ---- */
+:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+/* ---- reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

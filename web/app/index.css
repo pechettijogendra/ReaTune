@@ -1,0 +1,11 @@
+/* Base styles - minimal, will be overridden by tokens.css */
+html, body, #root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: #070508;
+  -webkit-font-smoothing: antialiased;
+}

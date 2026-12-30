@@ -1,0 +1,146 @@
+namespace reatune
+
+/// The persisted library document: the set of root folders scanned.
+@derive(std.Json)
+pub struct SavedLibrary {
+    dirs: Vec<str> = []
+}
+
+/// Last path component, tolerant of both '/' and '\\' separators.
+fn base_name(path: str) -> str {
+    let n = path.len()
+    let i = n
+    while i > 0u64 {
+        i -= 1u64
+        let ch = path.byte(i)
+        if ch == 47u8 || ch == 92u8 {
+            return path[i + 1u64..n].to_owned()
+        }
+    }
+    path.to_owned()
+}
+
+/// Audio extensions miniaudio can decode (extension includes the dot).
+fn ext_ok(name: str) -> bool {
+    let n = name.len()
+    if n < 5 { return false }
+    let ext = name[n - 4u64..n].to_owned()
+    ext == ".mp3" || ext == ".flac" || ext == ".wav" || ext == ".ogg"
+        || ext == ".m4a" || ext == ".aac" || ext == ".aif" || ext == ".opus"
+}
+
+/// File stem without extension, separators turned into spaces.
+pub fn title_of(path: str) -> str {
+    let base = base_name(path)
+    let dot = try { base.find(".") } catch { _ => u64.MAX }
+    let stem = if dot == u64.MAX || dot == 0u64 {
+        base.to_owned()
+    } else {
+        base[..dot].to_owned()
+    }
+    stem.replace("_", " ").replace("-", " ")
+}
+
+/// Case-insensitive substring check over ASCII (path/title search).
+pub fn contains_ci(hay: str, needle: str) -> bool {
+    let hn = hay.len()
+    let nn = needle.len()
+    if nn == 0u64 { return true }
+    if nn > hn { return false }
+    let i: u64 = 0u64
+    while i + nn <= hn {
+        let j: u64 = 0u64
+        let ok = true
+        while j < nn {
+            let a = std.text.ascii_lower(hay.byte(i + j))
+            let b = std.text.ascii_lower(needle.byte(j))
+            if a != b { ok = false; break }
+            j += 1u64
+        }
+        if ok { return true }
+        i += 1u64
+    }
+    false
+}
+
+/// Recursively collects audio file paths under `dir` into `out`.
+pub fn scan_dir(mut out: Vec<str>, dir: str, depth: u64) needs { std.sys.Fs } {
+    if depth > 8u64 { return }
+    let entries: Vec<std.sys.DirEntry> = try { std.sys.Fs.list(dir)? } catch { _ => return }
+    for de in entries {
+        if de.hidden { continue }
+        let p = std.path.join(dir, de.name)
+        if de.kind is std.sys.FileKind.Dir {
+            scan_dir(mut out, move p, depth + 1u64)
+        } else if de.kind is std.sys.FileKind.File && ext_ok(de.name) {
+            out.push(move p)
+        }
+    }
+}
+
+/// Scans `roots` (one or more directories) into a title-sorted track list.
+pub fn scan_roots(roots: Vec<str>) -> Vec<Track> needs { std.sys.Fs } {
+    let paths: Vec<str> = []
+    for r in roots {
+        scan_dir(mut paths, move r, 0u64)
+    }
+    paths.sort_by(|a: str, b: str| -> std.Ordering {
+        title_of(a).cmp(title_of(b))
+    })
+    let out: Vec<Track> = []
+    for p in paths {
+        out.push(Track { title: title_of(move p), path: move p })
+    }
+    out
+}
+
+/// Default music roots: %USERPROFILE%\Music and %USERPROFILE%\Downloads.
+pub fn default_roots() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let roots: Vec<str> = []
+    let home = match std.sys.Env.var("USERPROFILE") {
+        .Some(h) => h
+        .None => return roots
+    }
+    let music = std.path.join(move home, "Music")
+    if std.sys.Fs.exists(move music) { roots.push(music.clone()) }
+    let dl = std.path.join(move home, "Downloads")
+    if std.sys.Fs.exists(move dl) { roots.push(move dl) }
+    roots
+}
+
+/// Directory holding ReaTune's persisted state (%APPDATA%\ReaTune).
+pub fn state_dir() -> Option<str> needs { std.sys.Env } {
+    let home = match std.sys.Env.var("APPDATA") {
+        .Some(h) => h
+        .None => return .None
+    }
+    .Some(std.path.join(move home, "ReaTune"))
+}
+
+/// Loads the persisted scan roots. Missing/corrupt file yields an empty list.
+pub fn load_saved_dirs() -> Vec<str> needs { std.sys.Fs } {
+    let dir = match state_dir() {
+        .Some(d) => d
+        .None => return []
+    }
+    let file = std.path.join(move dir, "library.json")
+    let text = try { std.sys.Fs.read_text(move file)? } catch { _ => return [] }
+    let lib: SavedLibrary = match std.json.decode<SavedLibrary>(text) {
+        .Ok(v) => v
+        .Err(_) => return []
+    }
+    lib.dirs
+}
+
+/// Persists the scan roots to the state directory.
+pub fn save_library(dirs: Vec<str>) needs { std.sys.Fs } {
+    let dir = match state_dir() {
+        .Some(d) => d
+        .None => return
+    }
+    try { std.sys.Fs.make_dir_all(move dir)? } catch { _ => return }
+    let file = std.path.join(dir, "library.json")
+    let doc = SavedLibrary { dirs }
+    let text = std.json.encode(doc)
+    try { std.sys.Fs.write(move file, std.bytes.of_str(text))? } catch { _ => () }
+}

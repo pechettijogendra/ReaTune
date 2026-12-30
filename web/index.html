@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ReaTune — Design Beyond the Ordinary</title>
+  <link rel="stylesheet" href="landing.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-brand">
+      <svg class="nav-logo" viewBox="0 0 48 48" aria-hidden="true">
+        <defs>
+          <radialGradient id="rt-logo-disc" cx="35%" cy="30%" r="80%">
+            <stop offset="0%" stopColor="#ff4060" />
+            <stop offset="55%" stopColor="#e0112f" />
+            <stop offset="100%" stopColor="#5a0c18" />
+          </radialGradient>
+        </defs>
+        <circle cx="24" cy="24" r="22" fill="url(#rt-logo-disc)" />
+        <text x="13.5" y="31.5" fontFamily="Segoe UI, Inter, sans-serif" fontSize="21" fontWeight="800" fill="#fff4f7" textAnchor="middle">R</text>
+        <circle cx="33" cy="33" r="8.5" fill="#0d080b" stroke="#e0112f" strokeWidth="1.4" />
+        <path d="M31.4 29.6 L31.4 36.4 L37.2 33 Z" fill="#ff4060" />
+      </svg>
+      <span class="nav-name">ReaTune</span>
+    </div>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="#about">About</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="hero-content">
+      <h1 class="hero-title">DESIGN BEYOND<br />THE ORDINARY</h1>
+      <p class="hero-sub">
+        A music player that feels alive. Glowing liquid visuals react to every beat, driven by album colors and your own music library.
+      </p>
+      <a href="app/" class="btn btn-primary">VIEW WORK</a>
+      <div class="hero-stats">
+        <div class="stat">
+          <span class="stat-val">∞</span>
+          <span class="stat-label">Songs</span>
+        </div>
+        <div class="stat">
+          <span class="stat-val">∞</span>
+          <span class="stat-label">Folders</span>
+        </div>
+        <div class="stat">
+          <span class="stat-val">∞</span>
+          <span class="stat-label">Platforms</span>
+        </div>
+      </div>
+    </div>
+    <div class="hero-visual">
+      <div class="hero-glow" />
+      <div class="hero-orb hero-orb-1" />
+      <div class="hero-orb hero-orb-2" />
+      <div class="hero-orb hero-orb-3" />
+      <div class="hero-orb hero-orb-4" />
+      <div class="hero-particle hero-particle-1" />
+      <div class="hero-particle hero-particle-2" />
+      <div class="hero-particle hero-particle-3" />
+    </div>
+  </section>
+
+  <section id="features" class="features">
+    <div class="container">
+      <h2 class="section-title">Features</h2>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <div class="feature-icon">∞</div>
+          <h3>All Your Music</h3>
+          <p>Scan local folders, drag-drop files, or stream from anywhere. Your entire library, instantly accessible.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">◈</div>
+          <h3>Liquid Visuals</h3>
+          <p>Glossy crimson widget that pulses with the beat. Album colors bleed into the interface dynamically.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">▶</div>
+          <h3>Seamless Playback</h3>
+          <p>Web Audio engine with spectrum analysis. Gapless transitions, smart playlists, keyboard shortcuts.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🌍</div>
+          <h3>Every Platform</h3>
+          <p>Built with React, Motion, and WebGL. Runs in your browser today. Native desktop coming soon.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="download" class="download">
+    <div class="container">
+      <h2 class="section-title">Get ReaTune</h2>
+      <p class="download-sub">The browser experience is live. Desktop native app in development.</p>
+      <div class="download-buttons">
+        <a href="app/" class="btn btn-primary btn-lg">Open in Browser</a>
+        <button class="btn btn-ghost btn-lg" disabled>Desktop (Coming Soon)</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="about" class="about">
+    <div class="container">
+      <h2 class="section-title">About</h2>
+      <p class="about-text">
+        ReaTune is a personal project — a music player that doesn't look like every other app.
+        Black and blood crimson. A liquid widget that lives on your desktop, glowing with your music.
+        Built with modern web technologies: React 19, Motion, WebGL, and the File System Access API.
+      </p>
+      <div class="social-links">
+        <a href="#" class="social-link">GitHub</a>
+        <a href="#" class="social-link">Twitter</a>
+        <a href="#" class="social-link">Discord</a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container">
+      <p>&copy; 2025 ReaTune. All rights reserved.</p>
+    </div>
+  </footer>
+
+  <script src="landing.js"></script>
+</body>
+</html>
