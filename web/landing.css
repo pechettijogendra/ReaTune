@@ -676,3 +676,16 @@ html.snow-mode .float-dot,
 html.snow-mode .float-ring,
 html.snow-mode .abstract-shape,
 html.snow-mode .abstract-sheen { opacity: 0 !important; }
+
+/* snow mode: darker text for contrast on ice */
+html.snow-mode {
+  --color-foreground: #0d1520;
+  --color-foreground-secondary: #26313f;
+  --color-foreground-muted: #3a4757;
+  --color-foreground-faint: #5d6c7e;
+}
+html.snow-mode .hero-title { color: #0d1520; }
+html.snow-mode .hero-sub { color: #26313f; }
+html.snow-mode .btn { color: #0d1520; }
+html.snow-mode .btn-ghost { color: #0d1520; }
+html.snow-mode .step-num { filter: brightness(0.75) saturate(0.8); }

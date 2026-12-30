@@ -729,7 +729,7 @@
 
     // snow crystals: flutter down slowly, white dye
     for (const e of snowEmitters) {
-      e.acc += e.rate * snowMix * 0.22 * dt * 60 // sparse dust that settles on surfaces — flakes do the falling
+      e.acc += e.rate * snowMix * 0.05 * dt * 60 // almost no sim snow — flakes carry the snowfall // sparse dust that settles on surfaces — flakes do the falling
       while (e.acc >= 1) {
         e.acc -= 1
         const jx = Math.min(0.98, Math.max(0.02, e.x + Math.sin(now / 900 + e.ph) * 0.012 + (Math.random() - 0.5) * 0.02))
