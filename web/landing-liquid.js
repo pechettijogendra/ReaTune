@@ -47,6 +47,7 @@
       uniform sampler2D uVelocity, uSource, uMask; uniform vec2 texelSize;
       uniform vec2 dyeTexelSize; uniform float dt; uniform float dissipation;
       uniform float uDamp;
+      uniform float uFall;
       in vec2 vUv; out vec4 frag;
       vec4 bilerp(sampler2D sam, vec2 uv, vec2 tsize){
         vec2 st = uv/tsize - 0.5;
@@ -59,6 +60,7 @@
       }
       void main(){
         vec2 coord = vUv - dt * bilerp(uVelocity, vUv, texelSize).xy * texelSize;
+        coord.y -= uFall * dt; // gravity: dye free-falls regardless of local flow
         vec4 result = bilerp(uSource, coord, dyeTexelSize);
         float decay = 1.0 + dissipation * dt;
         result /= decay;
@@ -197,7 +199,7 @@
         // wet rim around cards/buttons/hero — liquid clinging to glass edges
         col += vec3(1.0, 0.38, 0.5) * rim * rim * 1.4;
 
-        float alpha = max(smoothstep(0.004, 0.3, dens) * 0.95, rim * rim * 0.85);
+        float alpha = max(smoothstep(0.003, 0.18, dens) * 0.95, rim * rim * 0.85);
         frag = vec4(col, alpha);
       }`,
   }
@@ -328,7 +330,7 @@
   const useProg = (p) => gl.useProgram(p.p)
 
   // ================= obstacle mask (DOM rects -> uv space) =================
-  const MASK_PAD = 18 // px of "wet rim" around each element
+  const MASK_PAD = 10 // px of "wet rim" around each element
   const updateMask = () => {
     const W = innerWidth, H = innerHeight
     const rects = []
@@ -407,7 +409,7 @@
         : 0
       emitters.push({
         x: fx,
-        rate: 0.6 + Math.random() * 0.9 + bias * 2.2,
+        rate: 1.0 + Math.random() * 1.4 + bias * 3.2,
         acc: Math.random(),
       })
     }
@@ -501,6 +503,7 @@
     gl.uniform1f(advP.u.dissipation, 0.3)
     gl.uniform1i(advP.u.uMask, maskUnit)
     gl.uniform1f(advP.u.uDamp, 0.92)
+    gl.uniform1f(advP.u.uFall, 0)
     gl.uniform1i(advP.u.uVelocity, V3.attach(0))
     gl.uniform1i(advP.u.uSource, V3.attach(1))
     blit(vel[1 - vi])
@@ -511,8 +514,9 @@
     const Dc = dyeCur()
     gl.uniform2fv(advP.u.texelSize, V4.texel)
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
-    gl.uniform1f(advP.u.dissipation, 0.04) // slow fade — glossy trails linger
-    gl.uniform1f(advP.u.uDamp, 0.6)
+    gl.uniform1f(advP.u.dissipation, 0.022) // slow fade — glossy trails linger
+    gl.uniform1f(advP.u.uDamp, 0.15)
+    gl.uniform1f(advP.u.uFall, 0.22)
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
     gl.uniform1i(advP.u.uSource, Dc.attach(1))
     blit(dye[1 - di])
@@ -548,9 +552,9 @@
       while (e.acc >= 1) {
         e.acc -= 1
         const jx = e.x + (Math.random() - 0.5) * 0.014
-        const fall = -105 - Math.random() * 60
-        splatVel(jx, 1.04, 0, fall, 0.0024)
-        splatDye(jx, 1.04, 0.6 + Math.random() * 0.5, 0.0036)
+        const fall = -420 - Math.random() * 240
+        splatVel(jx, 1.04, 0, fall, 0.0035)
+        splatDye(jx, 1.04, 1.1 + Math.random() * 0.7, 0.0065)
       }
     }
 
@@ -590,6 +594,16 @@
     }, 250)
   }
   addEventListener('resize', onResize)
+
+  // debug hook: readPixels the dye/velocity fields from devtools
+  window.__liquid = {
+    get dyeFb() { return dye[di].fb },
+    get dyeW() { return dye[di].w },
+    get dyeH() { return dye[di].h },
+    get velFb() { return vel[vi].fb },
+    get velW() { return vel[vi].w },
+    get velH() { return vel[vi].h },
+  }
 
   raf = requestAnimationFrame(frame)
 })()
