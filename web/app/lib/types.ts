@@ -20,4 +20,8 @@ export interface Track {
   duration?: number
   /** Cached decoded AudioBuffer (current/prefetched tracks only). */
   buffer?: AudioBuffer
+  /** Measured RMS loudness 0..1, for normalization. */
+  rms?: number
+  /** Measured peak amplitude 0..1, for normalization ceiling. */
+  peak?: number
 }

@@ -22,6 +22,8 @@ class Engine {
   private gain: GainNode | null = null
   private analyser: AnalyserNode | null = null
   private eqNodes: BiquadFilterNode[] = []
+  private comp: DynamicsCompressorNode | null = null
+  private normGain: GainNode | null = null
   private source: AudioBufferSourceNode | null = null
   private freq: Uint8Array<ArrayBuffer> | null = null
 
@@ -34,12 +36,26 @@ class Engine {
   volume = 0.8
   /** Per-band EQ gain in dB (-12..+12). */
   readonly eq = new Float32Array(EQ_FREQS.length)
+  /** Audio enhancement toggles. */
+  readonly enhance = { normalize: true, compress: true }
   /** Smoothed band energies 0..1 for the widget. */
   readonly bands = new Float32Array(BANDS)
   /** Smoothed overall level 0..1. */
   level = 0
 
   private listeners = new Set<Listener>()
+
+  constructor() {
+    // Load persisted enhance flags early so UI state is correct pre-decode.
+    try {
+      const raw = localStorage.getItem('reatune-enhance')
+      if (raw) {
+        const s = JSON.parse(raw) as Partial<typeof this.enhance>
+        if (typeof s.normalize === 'boolean') this.enhance.normalize = s.normalize
+        if (typeof s.compress === 'boolean') this.enhance.compress = s.compress
+      }
+    } catch { /* noop */ }
+  }
 
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn)
@@ -75,8 +91,15 @@ class Engine {
         prev = n
         return n
       })
-      prev.connect(this.gain)
+      // chain tail: last eq node -> compressor -> normalization gain -> volume gain
+      const lastEq = this.eqNodes[this.eqNodes.length - 1] ?? this.analyser
+      this.comp = this.ctx.createDynamicsCompressor()
+      this.normGain = this.ctx.createGain()
+      lastEq.connect(this.comp)
+      this.comp.connect(this.normGain)
+      this.normGain.connect(this.gain)
       this.gain.connect(this.ctx.destination)
+      this.initEnhance()
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume()
     return this.ctx
@@ -92,7 +115,61 @@ class Engine {
     const audio = await ctx.decodeAudioData(buf)
     t.buffer = audio
     t.duration = audio.duration
+    this.measureLoudness(t, audio)
     return audio
+  }
+
+  /** Decimated RMS/peak scan for loudness normalization (cached on the track). */
+  private measureLoudness(t: Track, buf: AudioBuffer): void {
+    if (t.rms !== undefined) return
+    const ch = buf.getChannelData(0)
+    const step = Math.max(1, Math.floor(ch.length / 400_000))
+    let sum = 0, peak = 0, n = 0
+    for (let i = 0; i < ch.length; i += step) {
+      const v = ch[i]
+      sum += v * v
+      const a = v < 0 ? -v : v
+      if (a > peak) peak = a
+      n++
+    }
+    t.rms = n ? Math.sqrt(sum / n) : 0
+    t.peak = peak
+  }
+
+  /** Target RMS for normalization (~-16 LUFS-ish for typical masters). */
+  private static readonly NORM_TARGET = 0.16
+
+  /** Gain needed to bring this track to the target loudness, peak-safe. */
+  private normGainFor(t: Track): number {
+    if (!this.enhance.normalize || !t.rms || t.rms <= 0.001) return 1
+    let g = Engine.NORM_TARGET / t.rms
+    // never clip: keep peak under ~-0.2 dBFS
+    if (t.peak && t.peak * g > 0.98) g = 0.98 / t.peak
+    return Math.max(0.5, Math.min(3.5, g))
+  }
+
+  /** Apply enhance toggles to the live nodes + persistence. */
+  applyEnhance(): void {
+    if (this.comp && this.ctx) {
+      const on = this.enhance.compress
+      this.comp.threshold.setTargetAtTime(on ? -18 : 0, this.ctx.currentTime, 0.05)
+      this.comp.knee.setTargetAtTime(on ? 12 : 0, this.ctx.currentTime, 0.05)
+      this.comp.ratio.setTargetAtTime(on ? 4 : 1, this.ctx.currentTime, 0.05)
+      this.comp.attack.setTargetAtTime(on ? 0.003 : 0.02, this.ctx.currentTime, 0.05)
+      this.comp.release.setTargetAtTime(on ? 0.25 : 0.3, this.ctx.currentTime, 0.05)
+    }
+    try { localStorage.setItem('reatune-enhance', JSON.stringify(this.enhance)) } catch { /* noop */ }
+  }
+
+  /** Apply persisted enhance settings once nodes exist. */
+  initEnhance(): void {
+    this.applyEnhance()
+  }
+
+  setEnhance(key: 'normalize' | 'compress', on: boolean): void {
+    this.enhance[key] = on
+    this.applyEnhance()
+    this.emit()
   }
 
   /** Current playback position in seconds. */
@@ -124,6 +201,11 @@ class Engine {
     }
     this.source = src
     this.startedAt = ctx.currentTime - this.offset
+    if (this.normGain) {
+      const g = this.normGainFor(t)
+      this.normGain.gain.cancelScheduledValues(ctx.currentTime)
+      this.normGain.gain.setTargetAtTime(g, ctx.currentTime, 0.08)
+    }
     src.start(0, this.offset)
     this.playing = true
     this.emit()

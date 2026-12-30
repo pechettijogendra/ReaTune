@@ -56,6 +56,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [showSpotifyInput, setShowSpotifyInput] = useState(false)
   const [eqGains, setEqGains] = useState<number[]>(() => engine.eqArray())
+  const [enhance, setEnhance] = useState({ ...engine.enhance })
   const [spotifyUrl, setSpotifyUrl] = useState('')
   const rootRef = useRef<FileSystemDirectoryHandle | null>(null)
   const listRef = useRef<Track[]>([])
@@ -360,6 +361,24 @@ export default function App() {
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="settings-section">
+              <label className="settings-label">Audio Enhance</label>
+              <div className="settings-buttons">
+                {([['normalize', 'Loudness Normalize'], ['compress', 'Dynamic Glue']] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    className={`settings-btn ${enhance[key] ? 'active' : ''}`}
+                    onClick={() => {
+                      engine.setEnhance(key, !engine.enhance[key])
+                      setEnhance({ ...engine.enhance })
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="settings-hint">Normalize evens out quiet/loud tracks. Glue adds gentle compression for punch.</p>
             </div>
             <div className="settings-section">
               <label className="settings-label">Equalizer</label>
