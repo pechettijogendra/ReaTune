@@ -171,6 +171,14 @@
       uniform sampler2D uDye, uMask;
       uniform vec2 uTexel;
       uniform vec2 uMaskTexel;
+      uniform float uTime;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
+                   mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+      }
       in vec2 vUv; out vec4 frag;
       void main(){
         vec3 dye = texture(uDye, vUv).rgb;
@@ -195,8 +203,8 @@
         float spec = pow(max(dot(n, halfDir), 0.0), 56.0);
 
         // oxblood ramp: thin film = hot crimson rim, thick body = near-black blood
-        vec3 thin = vec3(1.0, 0.30, 0.42);
-        vec3 deep = vec3(0.06, 0.002, 0.018);
+        vec3 thin = vec3(1.0, 0.16, 0.26);
+        vec3 deep = vec3(0.045, 0.001, 0.012);
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
         col *= 0.6 + 1.1 * diff;
         col += vec3(0.55, 0.05, 0.12) * pow(diff, 2.0) * 0.5;   // broad wet sheen
@@ -208,7 +216,15 @@
 
         // rim glow removed — real flow deflection replaces it
 
-        float alpha = smoothstep(0.001, 0.08, dens) * 0.95;
+        // white foam: animated bubbles on thin, agitated blood edges
+        float n1 = vnoise(vUv * vec2(110.0, 260.0) + vec2(0.0, -uTime * 3.2));
+        float n2 = vnoise(vUv * vec2(55.0, 130.0) + vec2(uTime * 0.6, -uTime * 2.0));
+        float foamN = smoothstep(0.60, 0.92, n1 * 0.62 + n2 * 0.38);
+        float foamZone = smoothstep(0.55, 0.10, dens) * smoothstep(0.015, 0.09, dens);
+        float foam = foamN * foamZone;
+        col = mix(col, vec3(0.93, 0.89, 0.86), foam * 0.9);
+
+        float alpha = max(smoothstep(0.001, 0.08, dens) * 0.95, foam * smoothstep(0.02, 0.12, dens));
         frag = vec4(col, alpha);
       }`,
   }
@@ -535,7 +551,7 @@
   }
 
   // ================= render =================
-  const render = () => {
+  const render = (now) => {
     useProg(dispP)
     gl.uniform1i(dispP.u.uDye, dyeCur().attach(0))
     gl.uniform2fv(dispP.u.uTexel, dyeCur().texel)
@@ -543,6 +559,7 @@
     gl.bindTexture(gl.TEXTURE_2D, aux.mask.tex)
     gl.uniform1i(dispP.u.uMask, 2)
     gl.uniform2fv(dispP.u.uMaskTexel, [1 / simW, 1 / simH])
+    gl.uniform1f(dispP.u.uTime, now / 1000)
     blit(null)
   }
 
@@ -584,7 +601,7 @@
     }
 
     step(dt * 1.5) // slightly slowed time = heavier, more viscous feel
-    render()
+    render(now)
     } catch (err) {
       window.__liquidErr = String(err && err.stack || err)
       return
