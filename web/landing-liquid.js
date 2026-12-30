@@ -188,7 +188,7 @@
         vec3 thin = vec3(1.0, 0.30, 0.42);
         vec3 deep = vec3(0.06, 0.002, 0.018);
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
-        col *= 0.45 + 1.0 * diff;
+        col *= 0.6 + 1.1 * diff;
         col += vec3(0.55, 0.05, 0.12) * pow(diff, 2.0) * 0.5;   // broad wet sheen
         col += vec3(1.0, 0.78, 0.86) * spec * 2.1;              // tight specular
 
@@ -197,9 +197,9 @@
         col += vec3(0.95, 0.16, 0.30) * edge;
 
         // wet rim around cards/buttons/hero — liquid clinging to glass edges
-        col += vec3(1.0, 0.38, 0.5) * rim * rim * 1.4;
+        col += vec3(1.0, 0.38, 0.5) * rim * rim * 0.7;
 
-        float alpha = max(smoothstep(0.003, 0.18, dens) * 0.95, rim * rim * 0.85);
+        float alpha = max(smoothstep(0.002, 0.12, dens) * 0.95, rim * rim * 0.4);
         frag = vec4(col, alpha);
       }`,
   }
@@ -336,7 +336,7 @@
     const rects = []
     const seen = new Set()
     document
-      .querySelectorAll('.hero-content, .card, a.btn, .btn')
+      .querySelectorAll('.hero-content, .feature-card, a.btn, .btn')
       .forEach(el => {
         const r = el.getBoundingClientRect()
         if (r.width < 4 || r.height < 4) return
