@@ -81,12 +81,12 @@
       }`,
     mask: `#version 300 es
       precision highp float;
-      uniform vec4 uRects[24];
+      uniform vec4 uRects[32];
       uniform int uCount;
       in vec2 vUv; out vec4 frag;
       void main(){
         float m = 0.0;
-        for (int i = 0; i < 24; i++) {
+        for (int i = 0; i < 32; i++) {
           if (i >= uCount) break;
           vec4 r = uRects[i];
           vec2 d = abs(vUv - r.xy) - r.zw;
@@ -356,31 +356,39 @@
   const useProg = (p) => gl.useProgram(p.p)
 
   // ================= obstacle mask (DOM rects -> uv space) =================
-  const MASK_PAD = 10 // px of "wet rim" around each element
+  const MASK_PAD = 7 // px of "wet rim" around each element
+  // block elements mask as one box; text elements mask per rendered line
+  const BLOCK_SEL = '.feature-card, .btn, .feature-icon, .download-buttons'
+  const TEXT_SEL = '.hero-title, .hero-sub, .meta-line, .section-title, .about-text, .download-sub, .social-link, .nav-name'
+  let W = innerWidth, H = innerHeight
+  const toRect = r => [
+    (r.left + r.width / 2) / W,
+    1 - (r.top + r.height / 2) / H, // uv: y up
+    (r.width / 2 + MASK_PAD) / W,
+    (r.height / 2 + MASK_PAD) / H,
+  ]
   const updateMask = () => {
-    const W = innerWidth, H = innerHeight
+    W = innerWidth; H = innerHeight
     const rects = []
-    const seen = new Set()
-    document
-      .querySelectorAll('.hero-content, .feature-card, a.btn, .btn')
-      .forEach(el => {
-        const r = el.getBoundingClientRect()
-        if (r.width < 4 || r.height < 4) return
-        // skip elements scrolled fully off-screen
-        if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) return
-        const key = `${r.left | 0},${r.top | 0},${r.width | 0},${r.height | 0}`
-        if (seen.has(key)) return
-        seen.add(key)
-        rects.push([
-          (r.left + r.width / 2) / W,
-          1 - (r.top + r.height / 2) / H, // uv: y up
-          (r.width / 2 + MASK_PAD) / W,
-          (r.height / 2 + MASK_PAD) / H,
-        ])
-      })
+    const push = r => {
+      if (r.width < 4 || r.height < 4) return
+      if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) return
+      rects.push(toRect(r))
+    }
+    document.querySelectorAll(BLOCK_SEL).forEach(push)
+    // per-line text boxes via Range — liquid parts around each line of text
+    const range = document.createRange()
+    document.querySelectorAll(TEXT_SEL).forEach(el => {
+      try {
+        range.selectNodeContents(el)
+        for (const r of range.getClientRects()) push(r)
+      } catch (_) {}
+    })
+    range.detach()
     useProg(maskP)
-    gl.uniform1i(maskP.u.uCount, Math.min(rects.length, 24))
-    gl.uniform4fv(maskP.u.uRects, new Float32Array(rects.slice(0, 24).flat()))
+    const n = Math.min(rects.length, 32)
+    gl.uniform1i(maskP.u.uCount, n)
+    gl.uniform4fv(maskP.u.uRects, new Float32Array(rects.slice(0, 32).flat()))
     blit(aux.mask)
   }
   updateMask()
