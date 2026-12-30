@@ -371,7 +371,7 @@
   const useProg = (p) => gl.useProgram(p.p)
 
   // oxblood palette
-  const BLOOD_DYE = [0.38, 0.004, 0.032]
+  const BLOOD_DYE = [0.24, 0.003, 0.022]
   const dyeCol = () => BLOOD_DYE
 
   // ================= obstacle mask (DOM rects -> uv space) =================
@@ -605,9 +605,9 @@
     gl.uniform1i(dispP.u.uMask, 2)
     gl.uniform2fv(dispP.u.uMaskTexel, [1 / simW, 1 / simH])
     gl.uniform1f(dispP.u.uTime, now / 1000)
-    gl.uniform3f(dispP.u.uThin, 0.36, 0.012, 0.034)
-    gl.uniform3f(dispP.u.uDeep, 0.10, 0.003, 0.02)
-    gl.uniform3f(dispP.u.uWarm, 0.72, 0.06, 0.13)
+    gl.uniform3f(dispP.u.uThin, 0.24, 0.008, 0.024)
+    gl.uniform3f(dispP.u.uDeep, 0.06, 0.002, 0.014)
+    gl.uniform3f(dispP.u.uWarm, 0.5, 0.045, 0.1)
     blit(null)
   }
 
