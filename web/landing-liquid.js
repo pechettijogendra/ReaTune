@@ -635,13 +635,16 @@
       const dy = pointer.y - pointer.py
       pointer.px = pointer.x; pointer.py = pointer.y
       if (pointer.down) {
-        const k = 900
-        splatVel(pointer.x, pointer.y, dx * k, dy * k, 0.0026)
-        splatDye(pointer.x, pointer.y, 0.4 + Math.random() * 0.3, 0.0032)
+        const k = 1400
+        splatVel(pointer.x, pointer.y, dx * k, dy * k, 0.0032)
+        splatDye(pointer.x, pointer.y, 0.55 + Math.random() * 0.4, 0.004)
       } else if (Math.abs(dx) + Math.abs(dy) > 0.0004) {
-        splatVel(pointer.x, pointer.y, dx * 260, dy * 260, 0.0016)
-        splatDye(pointer.x, pointer.y, 0.10, 0.003) // cursor smears the liquid
+        splatVel(pointer.x, pointer.y, dx * 420, dy * 420, 0.0022)
+        splatDye(pointer.x, pointer.y, 0.16, 0.0035) // cursor smears the liquid
       }
+      // constant presence: the liquid is always aware of the cursor
+      splatVel(pointer.x, pointer.y, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40 - 20, 0.0035)
+      splatDye(pointer.x, pointer.y, 0.05, 0.004)
     }
 
     window.__t = now / 1000
