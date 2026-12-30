@@ -573,7 +573,7 @@
     gl.uniform1f(advP.u.uFall, 0.45)
     gl.uniform1f(advP.u.uRepel, 0)
     gl.uniform1f(advP.u.uTime, (window.__t || 0))
-    gl.uniform1f(advP.u.uWobble, 0.02)
+    gl.uniform1f(advP.u.uWobble, 0)
     gl.uniform3f(advP.u.uAttr, pointer.has ? pointer.x : 0, pointer.has ? pointer.y : 0, pointer.has ? 0.3 : 0)
     gl.uniform1i(advP.u.uVelocity, V4.attach(0))
     gl.uniform1i(advP.u.uSource, Dc.attach(1))
@@ -611,11 +611,8 @@
       while (e.acc >= 1) {
         e.acc -= 1
         // random falling: rivulets wander, wall streams stay pinned to edges
-        if (!e.edge) {
-          e.x += (Math.random() - 0.5) * 0.05
-          e.x = Math.min(0.96, Math.max(0.04, e.x))
-        }
-        const jx = e.x + (Math.random() - 0.5) * (e.edge ? 0.005 : 0.018)
+        // linear fall: rivulets stay in their lanes
+        const jx = e.x + (Math.random() - 0.5) * 0.006
         const bead = Math.random() < 0.14
         splatVel(jx, 1.04, 0, e.fall * (bead ? 1.45 : 1), e.edge ? 0.0032 : (bead ? 0.0045 : 0.003))
         splatDye(jx, 1.04, ((e.edge ? 0.8 : 1.0) + Math.random() * 0.6) * (bead ? 1.7 : 1), e.edge ? 0.006 : (bead ? 0.008 : 0.0065))
