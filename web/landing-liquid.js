@@ -469,14 +469,14 @@
       emitters.push({
         x: fx,
         edge: false,
-        fall: -330 - Math.random() * 160,
+        fall: -240 - Math.random() * 120,
         rate: 1.1 + Math.random() * 1.2 + bias * 2.0,
         acc: Math.random(),
       })
     }
     // wall streams: slow rivulets that hug the left/right edges
-    emitters.push({ x: 0.022, edge: true, fall: -280 - Math.random() * 110, rate: 0.5 + Math.random() * 0.4, acc: Math.random() })
-    emitters.push({ x: 0.978, edge: true, fall: -300 - Math.random() * 120, rate: 0.5 + Math.random() * 0.4, acc: Math.random() })
+    emitters.push({ x: 0.022, edge: true, fall: -200 - Math.random() * 90, rate: 0.5 + Math.random() * 0.4, acc: Math.random() })
+    emitters.push({ x: 0.978, edge: true, fall: -215 - Math.random() * 100, rate: 0.5 + Math.random() * 0.4, acc: Math.random() })
   }
   buildEmitters()
 
@@ -567,7 +567,7 @@
     gl.uniform1f(advP.u.dissipation, 0.3)
     gl.uniform1i(advP.u.uMask, maskUnit)
     gl.uniform1f(advP.u.uDamp, 0.78)
-    gl.uniform1f(advP.u.uFall, 0.3)
+    gl.uniform1f(advP.u.uFall, 0.22)
     gl.uniform1f(advP.u.uRepel, 160)
     gl.uniform1f(advP.u.uTime, 0)
     gl.uniform1f(advP.u.uWobble, 0.015)
@@ -584,7 +584,7 @@
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
     gl.uniform1f(advP.u.dissipation, 0.01) // slow fade — glossy trails linger
     gl.uniform1f(advP.u.uDamp, 0.06)
-    gl.uniform1f(advP.u.uFall, 0.45)
+    gl.uniform1f(advP.u.uFall, 0.3)
     gl.uniform1f(advP.u.uRepel, 0)
     gl.uniform1f(advP.u.uTime, (window.__t || 0))
     gl.uniform1f(advP.u.uWobble, 0)
