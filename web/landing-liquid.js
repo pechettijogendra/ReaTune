@@ -214,10 +214,10 @@
         float spec = pow(max(dot(n, halfDir), 0.0), 56.0);
 
         // oxblood ramp: thin film = hot crimson rim, thick body = near-black blood
-        vec3 thin = vec3(0.48, 0.02, 0.05);
+        vec3 thin = vec3(0.26, 0.008, 0.025);
         vec3 deep = vec3(0.04, 0.001, 0.01);
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
-        col *= 0.7 + 1.15 * diff;
+        col *= 0.55 + 0.95 * diff;
         col += vec3(0.6, 0.04, 0.10) * pow(diff, 2.0) * 0.7;   // broad wet sheen
         col += vec3(1.0) * spec * 2.2;              // tight specular
 
@@ -430,7 +430,7 @@
   }
 
   // oxblood dye
-  const CRIMSON = [0.36, 0.003, 0.03]
+  const CRIMSON = [0.30, 0.002, 0.025]
   const splatVel = (x, y, vx, vy, radius = 0.0022) =>
     splatField(vel, () => vi, x, y, vx, vy, 0, radius, simW / simH)
   const splatDye = (x, y, strength = 0.5, radius = 0.0034) =>
