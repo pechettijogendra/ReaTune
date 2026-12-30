@@ -63,8 +63,9 @@
         return mix(mix(a,b,fuv.x), mix(c,d,fuv.x), fuv.y);
       }
       void main(){
+        float m = texture(uMask, vUv).r;
         vec2 coord = vUv - dt * bilerp(uVelocity, vUv, texelSize).xy * texelSize;
-        coord.y += uFall * dt; // gravity: dye free-falls regardless of local flow
+        coord.y += uFall * dt * (1.0 - m * 0.55); // gravity: slower on UI surfaces
         // liquid feel: streams sway/stretch sinusoidally as they fall
         coord.x += (sin(vUv.y * 22.0 + vUv.x * 11.0 + uTime * 1.9) * 0.6
                   + sin(vUv.y * 51.0 - vUv.x * 7.0 - uTime * 3.1) * 0.4)
@@ -74,9 +75,10 @@
         float infl = exp(-ad * ad / 0.09);
         coord += (uAttr.xy - vUv) * infl * uAttr.z * dt * 6.0;
         vec4 result = bilerp(uSource, coord, dyeTexelSize);
-        float decay = 1.0 + dissipation * dt;
+        // snow crystals (bright white dye) persist on UI surfaces
+        float sw = smoothstep(0.10, 0.40, min(result.rgb.r, min(result.rgb.g, result.rgb.b)));
+        float decay = 1.0 + dissipation * dt * (1.0 - sw * m * 0.85);
         result /= decay;
-        float m = texture(uMask, vUv).r;
         // real interaction: divert flow around UI obstacles via mask gradient
         float mE = m * (1.0 - m) * 4.0;
         if (uRepel > 0.0 && mE > 0.001) {
@@ -87,7 +89,7 @@
           result.xy += dir * mE * uRepel;
         }
         // viscous cling: liquid slows and thins near UI obstacles
-        result.rgb *= 1.0 - m * uDamp;
+        result.rgb *= 1.0 - m * uDamp * (1.0 - sw * 0.9);
         frag = result;
       }`,
     mask: `#version 300 es
@@ -220,12 +222,15 @@
         vec3 deep = uDeep;
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
         col *= 0.55 + 0.95 * diff;
-        col += uWarm * pow(diff, 2.0) * 1.0;   // broad wet sheen
+        // snow crystals render icy white regardless of blood palette
+        float sw = smoothstep(0.10, 0.40, min(dye.r, min(dye.g, dye.b)));
+        col = mix(col, vec3(0.88, 0.93, 1.0) * (0.55 + 0.65 * diff), sw);
+        col += uWarm * pow(diff, 2.0) * (1.0 - sw);   // broad wet sheen
         col += vec3(1.0) * spec * 3.2;              // tight specular
 
         // fresnel-ish edge glow
         float edge = smoothstep(0.22, 0.0, dens) * 0.3;
-        col += uWarm * 1.4 * edge;
+        col += uWarm * 1.4 * edge * (1.0 - sw) + vec3(0.8, 0.9, 1.0) * edge * sw * 0.6;
 
         // rim glow removed — real flow deflection replaces it
 
@@ -240,7 +245,7 @@
 
         // snow sparkle: glinting crystals (only in snow mode)
         float sp = vnoise(vUv * vec2(280.0, 280.0) + vec2(uTime * 0.4, -uTime * 0.25));
-        float glint = smoothstep(0.74, 0.97, sp) * dens * uIce;
+        float glint = smoothstep(0.74, 0.97, sp) * dens * uIce * sw;
         col += vec3(1.0) * glint * 1.7;
         float alpha = max(smoothstep(0.001, 0.08, dens) * 0.95, glint * 0.9);
         frag = vec4(col, alpha);
@@ -458,11 +463,18 @@
     splatField(dye, () => di, x, y,
       dyeCol()[0] * strength, dyeCol()[1] * strength, dyeCol()[2] * strength,
       radius, dyeW / dyeH)
+  const SNOW_COL = [0.92, 0.94, 1.0]
+  const splatSnow = (x, y, strength = 0.6, radius = 0.0025) =>
+    splatField(dye, () => di, x, y,
+      SNOW_COL[0] * strength, SNOW_COL[1] * strength, SNOW_COL[2] * strength,
+      radius, dyeW / dyeH)
 
   // pour emitters biased toward the hero text (left-center of viewport)
   const emitters = []
+  const snowEmitters = []
   const buildEmitters = () => {
     emitters.length = 0
+    snowEmitters.length = 0
     const hero = document.querySelector('.hero')
     const hr = hero ? hero.getBoundingClientRect() : null
     const W = cv.clientWidth || innerWidth
@@ -484,6 +496,17 @@
     // wall streams: slow rivulets that hug the left/right edges
     emitters.push({ x: 0.022, edge: true, fall: -280 - Math.random() * 110, rate: 0.5 + Math.random() * 0.4, acc: Math.random() })
     emitters.push({ x: 0.978, edge: true, fall: -300 - Math.random() * 120, rate: 0.5 + Math.random() * 0.4, acc: Math.random() })
+    // snow crystals: many small flakes, slow fall, gentle flutter
+    const sn = Math.max(30, Math.round(W / 42))
+    for (let i = 0; i < sn; i++) {
+      snowEmitters.push({
+        x: (i + 0.5) / sn + (Math.random() - 0.5) * 0.02,
+        fall: -(90 + Math.random() * 130),
+        rate: 0.3 + Math.random() * 0.7,
+        acc: Math.random(),
+        ph: Math.random() * 6.28,
+      })
+    }
   }
   buildEmitters()
 
@@ -616,7 +639,7 @@
     gl.uniform3f(dispP.u.uThin, ...lerp3([0.26,0.008,0.025],[0.92,0.95,1.0],sm))
     gl.uniform3f(dispP.u.uDeep, ...lerp3([0.04,0.001,0.01],[0.5,0.65,0.85],sm))
     gl.uniform3f(dispP.u.uWarm, ...lerp3([0.65,0.05,0.11],[0.75,0.85,1.0],sm))
-    gl.uniform1f(dispP.u.uIce, sm)
+    gl.uniform1f(dispP.u.uIce, 1)
     blit(null)
   }
 
@@ -645,6 +668,17 @@
         const bead = Math.random() < 0.14
         splatVel(jx, 1.04, 0, (e.fall * (1 - sm) + (-170 - Math.random() * 120) * sm) * (bead ? 1.3 : 1), (e.edge ? 0.0032 : (bead ? 0.0045 : 0.003)) * (1 - sm * 0.5))
         splatDye(jx, 1.04, ((e.edge ? 0.8 : 1.0) + Math.random() * 0.6) * (bead ? 1.7 : 1) * (1 - sm * 0.5), (e.edge ? 0.006 : 0.0045) * (0.6 + Math.random() * 0.9) * (bead ? 1.5 : 1) * (1 - sm * 0.4))
+      }
+    }
+
+    // snow crystals: flutter down slowly, white dye
+    for (const e of snowEmitters) {
+      e.acc += e.rate * dt * 60
+      while (e.acc >= 1) {
+        e.acc -= 1
+        const jx = Math.min(0.98, Math.max(0.02, e.x + Math.sin(now / 900 + e.ph) * 0.012 + (Math.random() - 0.5) * 0.02))
+        splatVel(jx, 1.04, (Math.random() - 0.5) * 40, e.fall, 0.0012)
+        splatSnow(jx, 1.04, 0.55 + Math.random() * 0.5, 0.0018 + Math.random() * 0.002)
       }
     }
 
