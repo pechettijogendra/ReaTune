@@ -502,3 +502,7 @@ section { position: relative; z-index: 3; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* hidden scrollbar — liquid provides the motion */
+html { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }

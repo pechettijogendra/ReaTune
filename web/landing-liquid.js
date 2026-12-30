@@ -548,7 +548,7 @@
     gl.uniform1f(advP.u.dissipation, 0.3)
     gl.uniform1i(advP.u.uMask, maskUnit)
     gl.uniform1f(advP.u.uDamp, 0.78)
-    gl.uniform1f(advP.u.uFall, 0.5)
+    gl.uniform1f(advP.u.uFall, 0.35)
     gl.uniform1f(advP.u.uRepel, 160)
     gl.uniform1f(advP.u.uTime, 0)
     gl.uniform1f(advP.u.uWobble, 0)
@@ -564,7 +564,7 @@
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
     gl.uniform1f(advP.u.dissipation, 0.01) // slow fade — glossy trails linger
     gl.uniform1f(advP.u.uDamp, 0.06)
-    gl.uniform1f(advP.u.uFall, 0.62)
+    gl.uniform1f(advP.u.uFall, 0.45)
     gl.uniform1f(advP.u.uRepel, 0)
     gl.uniform1f(advP.u.uTime, (window.__t || 0))
     gl.uniform1f(advP.u.uWobble, 0.02)
@@ -615,6 +615,11 @@
       }
     }
 
+    // scroll drag: the whole liquid field moves with the page
+    const dScroll = scrollY - (window.__lastScroll || 0)
+    window.__lastScroll = scrollY
+    if (dScroll !== 0) splatVel(0.5, 0.5, 0, dScroll * 1.6, 0.7)
+
     // splash: droplets bounce where the rivulets land at the bottom
     if (Math.random() < dt * 9) {
       const sx = 0.04 + Math.random() * 0.92
@@ -635,6 +640,7 @@
         splatDye(pointer.x, pointer.y, 0.4 + Math.random() * 0.3, 0.0032)
       } else if (Math.abs(dx) + Math.abs(dy) > 0.0004) {
         splatVel(pointer.x, pointer.y, dx * 260, dy * 260, 0.0016)
+        splatDye(pointer.x, pointer.y, 0.10, 0.003) // cursor smears the liquid
       }
     }
 
