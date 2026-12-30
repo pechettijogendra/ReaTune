@@ -10,6 +10,7 @@ import { dominantColor } from '@/lib/art'
 import type { Track } from '@/lib/types'
 import type { FileSystemDirectoryHandle } from '@/lib/fs-types'
 import { motion, AnimatePresence } from 'motion/react'
+import { initFx } from '@/lib/fx'
 
 interface WidgetSettings {
   beatStrength: number // 0 = subtle, 1 = moderate, 2 = intense
@@ -57,6 +58,9 @@ export default function App() {
   const rootRef = useRef<FileSystemDirectoryHandle | null>(null)
   const listRef = useRef<Track[]>([])
   listRef.current = tracks
+
+  // anime.js interface animations
+  useEffect(() => { initFx() }, [])
 
   // engine -> react bridge
   useEffect(() => engine.subscribe(() => {

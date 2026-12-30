@@ -6,6 +6,7 @@ import './src/styles/components.css'
 import './src/styles/effects.css'
 import './App.css'
 import App from './App.tsx'
+import '../landing-liquid.js'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
