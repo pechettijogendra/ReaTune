@@ -729,7 +729,7 @@
 
     // snow crystals: flutter down slowly, white dye
     for (const e of snowEmitters) {
-      e.acc += e.rate * snowMix * dt * 60 // snow only falls in snow mode
+      e.acc += e.rate * snowMix * 0.22 * dt * 60 // sparse dust that settles on surfaces — flakes do the falling
       while (e.acc >= 1) {
         e.acc -= 1
         const jx = Math.min(0.98, Math.max(0.02, e.x + Math.sin(now / 900 + e.ph) * 0.012 + (Math.random() - 0.5) * 0.02))
@@ -741,7 +741,7 @@
     // (canvas is document-space now — no scroll drag needed)
 
     // splash: droplets bounce where the rivulets land at the bottom
-    if (Math.random() < dt * 9) {
+    if (Math.random() < dt * 9 * (1 - snowMix)) { // blood-only splash
       const sx = 0.04 + Math.random() * 0.92
       const up = 200 + Math.random() * 340
       const side = (Math.random() - 0.5) * 260

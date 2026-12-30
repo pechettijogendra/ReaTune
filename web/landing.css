@@ -670,3 +670,9 @@ html.snow-mode .btn-primary:hover {
 }
 html.snow-mode .hero-abstract, html.snow-mode .hero-planet { opacity: 0.18; filter: hue-rotate(170deg) saturate(0.6); }
 html.snow-mode ::selection { background: rgba(90,162,232,0.35); color: #16202e; }
+
+/* snow mode: hide red decorative orbs/dots */
+html.snow-mode .float-dot,
+html.snow-mode .float-ring,
+html.snow-mode .abstract-shape,
+html.snow-mode .abstract-sheen { opacity: 0 !important; }
