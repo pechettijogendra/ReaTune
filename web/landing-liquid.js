@@ -409,7 +409,7 @@
     document.querySelectorAll(BLOCK_SEL).forEach(push)
     // per-line text boxes via Range — liquid parts around each line of text
     const range = document.createRange()
-    document.querySelectorAll(TEXT_SEL).forEach(el => {
+    if (snowTarget !== 1) document.querySelectorAll(TEXT_SEL).forEach(el => {
       try {
         range.selectNodeContents(el)
         for (const r of range.getClientRects()) push(r)
