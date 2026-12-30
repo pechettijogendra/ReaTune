@@ -218,11 +218,11 @@
         vec3 deep = vec3(0.04, 0.001, 0.01);
         vec3 col = mix(thin, deep, smoothstep(0.04, 0.85, dens));
         col *= 0.55 + 0.95 * diff;
-        col += vec3(0.6, 0.04, 0.10) * pow(diff, 2.0) * 0.7;   // broad wet sheen
-        col += vec3(1.0) * spec * 2.2;              // tight specular
+        col += vec3(0.65, 0.05, 0.11) * pow(diff, 2.0) * 1.0;   // broad wet sheen
+        col += vec3(1.0) * spec * 3.2;              // tight specular
 
         // fresnel-ish edge glow
-        float edge = smoothstep(0.22, 0.0, dens) * 0.15;
+        float edge = smoothstep(0.22, 0.0, dens) * 0.3;
         col += vec3(0.9, 0.03, 0.08) * edge;
 
         // rim glow removed — real flow deflection replaces it
@@ -562,7 +562,7 @@
     gl.uniform1f(advP.u.dissipation, 0.3)
     gl.uniform1i(advP.u.uMask, maskUnit)
     gl.uniform1f(advP.u.uDamp, 0.78)
-    gl.uniform1f(advP.u.uFall, 0.6)
+    gl.uniform1f(advP.u.uFall, 0.4)
     gl.uniform1f(advP.u.uRepel, 160)
     gl.uniform1f(advP.u.uTime, 0)
     gl.uniform1f(advP.u.uWobble, 0)
@@ -579,7 +579,7 @@
     gl.uniform2fv(advP.u.dyeTexelSize, Dc.texel)
     gl.uniform1f(advP.u.dissipation, 0.01) // slow fade — glossy trails linger
     gl.uniform1f(advP.u.uDamp, 0.06)
-    gl.uniform1f(advP.u.uFall, 0.75)
+    gl.uniform1f(advP.u.uFall, 0.55)
     gl.uniform1f(advP.u.uRepel, 0)
     gl.uniform1f(advP.u.uTime, (window.__t || 0))
     gl.uniform1f(advP.u.uWobble, 0)
