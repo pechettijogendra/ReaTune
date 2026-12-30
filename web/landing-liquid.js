@@ -319,7 +319,7 @@
   const R16F = gl.R16F, RED = gl.RED, NEAR = gl.NEAREST
 
   // ================= sim state (ping-pong pairs) =================
-  const SIM = 160
+  const SIM = 192
   let simW, simH, dyeW, dyeH
   let vel = [], dye = [], pres = []
   let vi = 0, di = 0, pi = 0 // index of current (read/front) buffer
@@ -336,8 +336,8 @@
     const aspect = W / H
     simH = SIM
     simW = Math.max(2, Math.round(SIM * Math.min(2.4, Math.max(0.55, aspect * 2.0))))
-    dyeW = simW * 2
-    dyeH = simH * 2
+    dyeW = simW * 3
+    dyeH = simH * 3
 
     vel = [fbo(simW, simH, RGBA16F, gl.RGBA, F16, LIN), fbo(simW, simH, RGBA16F, gl.RGBA, F16, LIN)]
     dye = [fbo(dyeW, dyeH, RGBA16F, gl.RGBA, F16, LIN), fbo(dyeW, dyeH, RGBA16F, gl.RGBA, F16, LIN)]
