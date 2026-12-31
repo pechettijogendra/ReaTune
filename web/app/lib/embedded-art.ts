@@ -149,10 +149,11 @@ function sniffMime(img: Uint8Array): Pic | null {
 
 // ------------------------------------------------------------ dispatcher ----
 
-/** Pick the right extractor by file extension. Reads from a File (slices as needed). */
-export async function extractEmbeddedArt(file: File, ext: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
-  const headSize = ext === 'mp3' ? 256 * 1024 : 1024 * 1024
-  const head = await file.slice(0, Math.min(file.size, headSize)).arrayBuffer()
+/**
+ * Pick the right extractor by file extension. `head` should be the first
+ * ~1 MB of the file (256 KB is enough for MP3, handled separately).
+ */
+export function extractEmbeddedArt(head: ArrayBuffer, ext: string): Pic | null {
   switch (ext) {
     case 'flac': return extractFlacArt(head)
     case 'ogg': case 'oga': case 'opus': return extractVorbisArt(head)

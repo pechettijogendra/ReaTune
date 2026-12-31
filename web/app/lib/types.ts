@@ -8,8 +8,10 @@ export interface Track {
   title: string
   /** Path relative to the scanned root. */
   relPath: string
-  /** Browser file handle for reading bytes (local files). */
+  /** Browser file handle for reading bytes (local files, web build). */
   handle?: FileSystemFileHandle
+  /** Absolute file path (desktop/mobile build via Tauri). */
+  nativePath?: string
   /** Remote audio URL (e.g. iTunes preview) for stream tracks. */
   url?: string
   /** Embedded/folder artwork as object URL, if found. */

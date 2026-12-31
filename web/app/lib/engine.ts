@@ -109,10 +109,16 @@ class Engine {
   async decode(t: Track): Promise<AudioBuffer> {
     if (t.buffer) return t.buffer
     const ctx = this.ensureCtx()
-    const buf = t.url
+    const raw = t.url
       ? await (await fetch(t.url)).arrayBuffer()
-      : await (await t.handle!.getFile()).arrayBuffer()
-    const audio = await ctx.decodeAudioData(buf)
+      : t.nativePath
+        ? await (async () => {
+            const { readBytes } = await import('@/lib/native')
+            const bytes = await readBytes(t.nativePath!)
+            return new Uint8Array(bytes).buffer as ArrayBuffer
+          })()
+        : await (await t.handle!.getFile()).arrayBuffer()
+    const audio = await ctx.decodeAudioData(raw)
     t.buffer = audio
     t.duration = audio.duration
     this.measureLoudness(t, audio)

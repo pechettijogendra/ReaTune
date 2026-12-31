@@ -5,7 +5,8 @@ import { NowPlaying } from '@/components/NowPlaying'
 import { LiquidWidget } from '@/components/LiquidWidget'
 import { Equalizer } from '@/components/Equalizer'
 import { engine } from '@/lib/engine'
-import { scanDirectory, loadRootHandle, saveRootHandle } from '@/lib/library'
+import { scanDirectory, scanNative, loadRootHandle, saveRootHandle } from '@/lib/library'
+import { isTauri, pickDirectoryNative, loadNativeRoot, saveNativeRoot } from '@/lib/native'
 import { parseSpotifyUrl, searchItunes, fetchItunesArtwork, parseLocalTrackMetadata, fetchSpotifyEmbed } from '@/lib/spotify'
 import { dominantColor } from '@/lib/art'
 import type { Track } from '@/lib/types'
@@ -120,31 +121,53 @@ export default function App() {
     setTracks([...tracks])
   }, [])
 
+  const applyScanned = useCallback((found: Track[]) => {
+    setTracks(found)
+    setStatus(found.length ? `${found.length} tracks` : 'No audio files found')
+    // prefetch decode of first few for durations
+    for (const t of found.slice(0, 30)) {
+      void engine.decode(t).then(() => {
+        t.duration = t.buffer?.duration
+        setTracks(ts => [...ts])
+      }).catch(() => {})
+    }
+    // enrich with iTunes metadata for tracks with "Artist - Track" format
+    void enrichLocalTracks(found)
+  }, [enrichLocalTracks])
+
   const scan = useCallback(async (root: FileSystemDirectoryHandle) => {
     rootRef.current = root
     setHasRoot(true)
     void saveRootHandle(root)
     setStatus('Scanning…')
     try {
-      const found = await scanDirectory(root)
-      setTracks(found)
-      setStatus(found.length ? `${found.length} tracks` : 'No audio files found')
-      // prefetch decode of first few for durations
-      for (const t of found.slice(0, 30)) {
-        void engine.decode(t).then(() => {
-          t.duration = t.buffer?.duration
-          setTracks(ts => [...ts])
-        }).catch(() => {})
-      }
-      // enrich with iTunes metadata for tracks with "Artist - Track" format
-      void enrichLocalTracks(found)
+      applyScanned(await scanDirectory(root))
     } catch (e) {
       console.error(e)
       setStatus('Scan failed')
     }
-  }, [enrichLocalTracks])
+  }, [applyScanned])
+
+  const scanPath = useCallback(async (path: string) => {
+    setHasRoot(true)
+    saveNativeRoot(path)
+    setStatus('Scanning…')
+    try {
+      applyScanned(await scanNative(path))
+    } catch (e) {
+      console.error(e)
+      setStatus('Scan failed')
+    }
+  }, [applyScanned])
 
   const pickFolder = useCallback(async () => {
+    if (isTauri) {
+      try {
+        const p = await pickDirectoryNative()
+        if (p) await scanPath(p)
+      } catch (e) { console.error(e) }
+      return
+    }
     if (!window.showDirectoryPicker) {
       setStatus('This browser does not support folder picking — use Chrome/Edge.')
       return
@@ -155,15 +178,20 @@ export default function App() {
     } catch (e) {
       if ((e as Error).name !== 'AbortError') console.error(e)
     }
-  }, [scan])
+  }, [scan, scanPath])
 
-  // resume last library on mount (permission may already be granted)
+  // resume last library on mount
   useEffect(() => {
     void (async () => {
+      if (isTauri) {
+        const p = loadNativeRoot()
+        if (p) await scanPath(p)
+        return
+      }
       const root = await loadRootHandle()
       if (root) await scan(root)
     })()
-  }, [scan])
+  }, [scan, scanPath])
 
   // keyboard shortcuts
   useEffect(() => {
@@ -277,7 +305,12 @@ export default function App() {
           hasRoot={hasRoot}
           onToggleWidget={() => setWidgetOpen(w => !w)}
           onPickFolder={pickFolder}
-          onRescan={() => { if (rootRef.current) void scan(rootRef.current) }}
+          onRescan={() => {
+            if (isTauri) {
+              const p = loadNativeRoot()
+              if (p) void scanPath(p)
+            } else if (rootRef.current) void scan(rootRef.current)
+          }}
           onAddSpotify={() => setShowSpotifyInput(true)}
         />
         <main className="main">

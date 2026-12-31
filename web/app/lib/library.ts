@@ -3,6 +3,7 @@ import type { Track } from '@/lib/types'
 import { extractApic } from '@/lib/id3'
 import { extractEmbeddedArt } from '@/lib/embedded-art'
 import { dominantColor } from '@/lib/art'
+import { listMedia, readHead, readBytes, type MediaEntry } from '@/lib/native'
 
 const AUDIO_EXT = /\.(mp3|flac|wav|ogg|m4a|aac|aiff?|opus|wma)$/i
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp)$/i
@@ -88,7 +89,8 @@ export async function scanDirectory(root: FileSystemDirectoryHandle): Promise<Tr
             : 'image/jpeg'
         }
       } else {
-        const e = await extractEmbeddedArt(file, ext)
+        const head = await file.slice(0, Math.min(file.size, 1024 * 1024)).arrayBuffer()
+        const e = extractEmbeddedArt(head, ext)
         if (e) { pic = e.bytes; mime = e.mime }
       }
       if (pic) {
@@ -125,6 +127,84 @@ export async function scanDirectory(root: FileSystemDirectoryHandle): Promise<Tr
     }
   }
 
+  return tracks
+}
+
+/**
+ * Native (Tauri) scan: same result as scanDirectory but uses Rust commands
+ * for the recursive walk and byte reads. Tracks carry `nativePath` instead
+ * of a FileSystemFileHandle.
+ */
+export async function scanNative(root: string): Promise<Track[]> {
+  const entries = await listMedia(root)
+  const audios = entries.filter(e => e.kind === 'audio')
+
+  const imagesByDir = new Map<string, MediaEntry[]>()
+  for (const e of entries) {
+    if (e.kind !== 'image') continue
+    const dir = e.rel.includes('/') ? e.rel.slice(0, e.rel.lastIndexOf('/')) : ''
+    const arr = imagesByDir.get(dir) ?? []
+    arr.push(e)
+    imagesByDir.set(dir, arr)
+  }
+
+  const tracks: Track[] = []
+  for (const e of audios) {
+    const name = e.rel.slice(e.rel.lastIndexOf('/') + 1)
+    const t: Track = { id: e.rel, title: stem(name), relPath: e.rel, nativePath: e.path }
+    const ext = name.split('.').pop()?.toLowerCase() ?? ''
+
+    try {
+      const headLen = ext === 'mp3' ? 256 * 1024 : 1024 * 1024
+      const head = new Uint8Array(await readHead(e.path, headLen)).buffer
+      let pic: Uint8Array | null = null
+      let mime = 'image/jpeg'
+      if (ext === 'mp3') {
+        pic = extractApic(head)
+        if (pic) {
+          mime = pic[0] === 0xff && pic[1] === 0xd8 ? 'image/jpeg'
+            : pic[0] === 0x89 ? 'image/png'
+            : pic[0] === 0x47 ? 'image/gif'
+            : 'image/jpeg'
+        }
+      } else {
+        const p = extractEmbeddedArt(head, ext)
+        if (p) { pic = p.bytes; mime = p.mime }
+      }
+      if (pic) {
+        t.artUrl = URL.createObjectURL(new Blob([pic.buffer as ArrayBuffer], { type: mime }))
+      }
+    } catch { /* no embedded art */ }
+
+    if (!t.artUrl) {
+      const dir = e.rel.includes('/') ? e.rel.slice(0, e.rel.lastIndexOf('/')) : ''
+      const imgs = imagesByDir.get(dir) ?? []
+      const base = name.replace(/\.[^.]+$/, '').toLowerCase()
+      const cover =
+        imgs.find(i => /^(cover|folder|album|front)/i.test(i.rel.slice(i.rel.lastIndexOf('/') + 1))) ??
+        imgs.find(i => i.rel.slice(i.rel.lastIndexOf('/') + 1).toLowerCase().startsWith(base)) ??
+        imgs[0]
+      if (cover) {
+        try {
+          const bytes = await readBytes(cover.path)
+          const u8 = new Uint8Array(bytes)
+          const mime = cover.rel.match(/\.(png|jpe?g|webp|gif|bmp)$/i)?.[1].toLowerCase()
+          const type = mime === 'png' ? 'image/png' : mime === 'webp' ? 'image/webp' : mime === 'gif' ? 'image/gif' : 'image/jpeg'
+          t.artUrl = URL.createObjectURL(new Blob([u8.buffer as ArrayBuffer], { type }))
+        } catch { /* ignore */ }
+      }
+    }
+
+    tracks.push(t)
+  }
+
+  tracks.sort((a, b) => a.title.localeCompare(b.title))
+  for (const t of tracks) {
+    if (t.artUrl) {
+      const url = t.artUrl
+      void dominantColor(url).then(c => { t.color = c })
+    }
+  }
   return tracks
 }
 

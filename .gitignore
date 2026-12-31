@@ -9,3 +9,13 @@
 /reatune
 node_modules/
 dist/
+
+# Tauri build artifacts
+release/
+web/src-tauri/target/
+web/src-tauri/gen/android/.gradle/
+web/src-tauri/gen/android/build/
+web/src-tauri/gen/android/app/build/
+*.apk
+*.idsig
+*.keystore
