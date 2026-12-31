@@ -26,7 +26,8 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -34,8 +35,19 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
+    "publisher": "ReaTune",
+    "copyright": "Copyright (c) 2026 ReaTune",
+    "category": "Music",
+    "shortDescription": "Private local music player with EQ and visualizer",
+    "longDescription": "ReaTune is a private, offline-first music player. Plays your own library with a 10-band EQ, loudness normalization, album-art theming and a real-time liquid visualizer. No accounts, no cloud, no tracking.",
+    "licenseFile": "installer-info.txt",
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer-header.bmp",
+        "sidebarImage": "installer-sidebar.bmp",
+        "installMode": "currentUser"
+      }
     }
   }
 }

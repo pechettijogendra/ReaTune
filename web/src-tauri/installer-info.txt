@@ -1,0 +1,31 @@
+ReaTune — Local Music Player
+=============================
+
+ReaTune is a private, offline-first music player. Your library stays on
+your device — no accounts, no cloud, no tracking.
+
+FEATURES
+--------
+- Plays FLAC, MP3, OGG, Opus, M4A, WAV, AAC and more — including
+  embedded album art extracted from FLAC, OGG/Opus, M4A and MP3 files
+- 10-band graphic equalizer, loudness normalization and dynamic
+  compression for a polished sound
+- Real-time liquid visualizer driven by your music's actual spectrum
+- Spotify / direct-audio-URL track import (30-second previews)
+- Album-art driven accent colors throughout the interface
+
+SECURITY & PRIVACY
+------------------
+- Fully local playback: audio files never leave your device
+- No telemetry, analytics, or account system
+- The Windows build uses the standard WebView2 runtime (the same
+  engine Edge uses); Android uses the standard WebView component
+- The app only accesses folders you explicitly choose via the
+  system file picker — it does not scan your device on its own
+
+SYSTEM REQUIREMENTS
+-------------------
+- Windows 10/11 (x64 or ARM64) with WebView2 Runtime
+- Android 8.0+ (arm64)
+
+Support: https://github.com/pechettijogendra/ReaTune
